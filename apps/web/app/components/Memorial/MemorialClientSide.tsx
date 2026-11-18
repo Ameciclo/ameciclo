@@ -1,0 +1,140 @@
+import React, { useMemo, useState } from "react";
+import { StatisticsBox } from "~/components/ExecucaoCicloviaria/StatisticsBox";
+import { ExplanationBoxes } from "~/components/Dados/ExplanationBoxes";
+import type { MemorialDados, Vitima } from "~/queries/dados.memorial";
+import { MemorialCard } from "./MemorialCard";
+import MemorialModal from "./MemorialModal";
+import MemorialMap from "./MemorialMap";
+import { MemorialTable } from "./MemorialTable";
+
+type FiltroHomenagens = "todas" | "identificadas" | "bicicleta-branca";
+
+interface MemorialClientSideProps {
+  dados: MemorialDados;
+}
+
+export default function MemorialClientSide({ dados }: MemorialClientSideProps) {
+  const { vitimas, metadados } = dados;
+  const [vitimaSelecionada, setVitimaSelecionada] = useState<Vitima | null>(null);
+  const [filtro, setFiltro] = useState<FiltroHomenagens>("todas");
+
+  // Sempre em datas decrescentes (mais recentes primeiro);
+  // vítimas sem data identificada vão para o fim.
+  const vitimasOrdenadas = useMemo(() => {
+    const comData = vitimas.filter((v) => v.dataSort);
+    const semData = vitimas.filter((v) => !v.dataSort);
+    comData.sort((a, b) =>
+      a.dataSort === b.dataSort
+        ? a.id.localeCompare(b.id)
+        : (b.dataSort ?? "").localeCompare(a.dataSort ?? "")
+    );
+    return [...comData, ...semData];
+  }, [vitimas]);
+
+  const estatisticas = useMemo(() => {
+    const identificadas = vitimas.filter((v) => v.identificado).length;
+    const comBicicleta = vitimas.filter((v) => v.bicicletaBranca).length;
+    const municipios = new Set(vitimas.map((v) => v.municipio).filter(Boolean));
+    return {
+      total: vitimas.length,
+      identificadas,
+      comBicicleta,
+      municipios: municipios.size,
+    };
+  }, [vitimas]);
+
+  const homenagens = useMemo(() => {
+    const base = vitimasOrdenadas;
+    switch (filtro) {
+      case "identificadas":
+        return base.filter((v) => v.identificado);
+      case "bicicleta-branca":
+        return base.filter((v) => v.bicicletaBranca);
+      default:
+        return base;
+    }
+  }, [vitimasOrdenadas, filtro]);
+
+  return (
+    <>
+      <StatisticsBox
+        subtitle="Cada ponto é uma pessoa — não um número"
+        boxes={[
+          { title: "Vítimas homenageadas", value: estatisticas.total },
+          { title: "Identificadas", value: estatisticas.identificadas },
+          { title: "Com bicicleta branca", value: estatisticas.comBicicleta },
+          { title: "Municípios", value: estatisticas.municipios },
+        ]}
+      />
+
+      <ExplanationBoxes
+        boxes={[
+          {
+            title: "O que é este memorial?",
+            description: metadados.descricao,
+          },
+          {
+            title: "Sobre os dados",
+            description: metadados.avisoDados,
+          },
+        ]}
+      />
+
+      {/* Mapa dos locais */}
+      <section className="mx-auto container my-12">
+        <h2 className="text-3xl font-bold text-center mb-4">Onde elas estavam</h2>
+        <h3 className="text-xl text-center mb-8">
+          Locais dos sinistros e das bicicletas brancas instaladas em memória
+        </h3>
+        <MemorialMap vitimas={vitimasOrdenadas} onSelect={setVitimaSelecionada} />
+        <p className="text-center text-sm text-gray-500 mt-4 max-w-3xl mx-auto">
+          {metadados.avisoLocalizacao}
+        </p>
+      </section>
+
+      {/* Homenagens */}
+      <section className="mx-auto container my-12">
+        <h2 className="text-3xl font-bold text-center mb-2">Homenagens</h2>
+        <h3 className="text-xl text-center mb-8">
+          Pessoas ciclistas que perderam a vida no trânsito
+        </h3>
+        <div className="flex flex-wrap justify-center gap-2 mb-6">
+          {(
+            [
+              ["todas", `Todas (${vitimas.length})`],
+              ["identificadas", `Identificadas (${estatisticas.identificadas})`],
+              ["bicicleta-branca", `Com bicicleta branca (${estatisticas.comBicicleta})`],
+            ] as [FiltroHomenagens, string][]
+          ).map(([valor, label]) => (
+            <button
+              key={valor}
+              onClick={() => setFiltro(valor)}
+              className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-colors ${
+                filtro === valor
+                  ? "bg-ameciclo text-white border-ameciclo"
+                  : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50"
+              }`}
+              aria-pressed={filtro === valor}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap -m-4">
+          {homenagens.map((v) => (
+            <MemorialCard key={v.id} vitima={v} onClick={setVitimaSelecionada} />
+          ))}
+        </div>
+      </section>
+
+      {/* Tabela completa */}
+      <MemorialTable vitimas={vitimasOrdenadas} onSelect={setVitimaSelecionada} />
+
+      <MemorialModal
+        isOpen={vitimaSelecionada !== null}
+        onClose={() => setVitimaSelecionada(null)}
+        vitima={vitimaSelecionada}
+      />
+    </>
+  );
+}

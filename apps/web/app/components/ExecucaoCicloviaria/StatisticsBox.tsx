@@ -8,7 +8,7 @@ export const StatisticsBox = ({ title, boxes, subtitle = "" }: any) => {
   return (
     <section className="mx-auto container">
       <div className="mx-auto text-center my-12 md:my-24">
-        <h1 className="text-4xl sm:text-5xl font-bold">{title}</h1>
+        {title && <h1 className="text-4xl sm:text-5xl font-bold">{title}</h1>}
         {subtitle && (
           <h3 className="text-2xl md:text-3xl font-bold my-8">{subtitle}</h3>
         )}

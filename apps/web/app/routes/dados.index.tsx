@@ -102,6 +102,15 @@ const FEATURED_PAGES = [
     target: "",
   },
   {
+    title: "Memorial de Ciclistas Vítimas de Trânsito",
+    src: "/icons/dados/memorial.svg",
+    url: "/dados/memorial",
+    description:
+      "Homenagem às pessoas ciclistas vítimas fatais do trânsito, com suas histórias e as bicicletas brancas.",
+    target: "",
+    isNew: true,
+  },
+  {
     title: "CicloDados",
     src: "/icons/dados/ciclodados.svg",
     url: "/dados/ciclodados",

@@ -1,0 +1,15 @@
+<svg id="Camada_1" data-name="Camada 1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <style>
+      .cls-1{fill:none;stroke:#00797b;stroke-linecap:round;stroke-linejoin:round;stroke-width:6px;}
+    </style>
+  </defs>
+  <circle class="cls-1" cx="25" cy="88" r="17"/>
+  <circle class="cls-1" cx="95" cy="88" r="17"/>
+  <polyline class="cls-1" points="25 88 48 55 95 88"/>
+  <polyline class="cls-1" points="48 55 55 88 95 88"/>
+  <line class="cls-1" x1="48" y1="55" x2="46" y2="48"/>
+  <line class="cls-1" x1="36" y1="48" x2="56" y2="48"/>
+  <polyline class="cls-1" points="88 55 92 48"/>
+  <line class="cls-1" x1="84" y1="46" x2="102" y2="46"/>
+</svg>

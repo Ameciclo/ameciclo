@@ -13,6 +13,7 @@ const dataSubPages = [
   { name: "SAMU", url: "/dados/chamados-de-sinistros", icon: "/icons/home/chamados_sinistros.svg" },
   { name: "Vias Inseguras", url: "/dados/viasinseguras", icon: "/icons/home/vias-inseguras.svg" },
   { name: "Sinistros Fatais", url: "/dados/sinistros-fatais", icon: "/icons/home/sinistrosfatais.png" },
+  { name: "Memorial", url: "/dados/memorial", icon: "/icons/dados/memorial.svg" },
   { name: "CicloDados", url: "/dados/ciclodados", icon: "/icons/dados/ciclodados.svg" },
 ];
 
