@@ -21,23 +21,23 @@
     "@tanstack/react-table": "^9.3.1",
     "drizzle-orm": "1.0.0-rc.5-5935859",
     "lucide-react": "^0.545.0",
-    "maplibre-gl": "^6.4.1",
+    "maplibre-gl": "^6.20.0",
     "react": "^18.2.0",
     "react-day-picker": "^9.14.0",
     "react-dom": "^18.2.0",
-    "recharts": "3.10.1"
+    "recharts": "3.11.2"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.0.0",
-    "@tailwindcss/vite": "^4.2.4",
+    "@cloudflare/vite-plugin": "^1.70.2",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.1.2",
     "@types/react": "^18.2.20",
     "@types/react-dom": "^18.2.7",
     "@vitejs/plugin-react": "^4.3.0",
-    "tailwindcss": "^4.2.4",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5.1.6",
     "vite": "^7.3.1",
     "vite-tsconfig-paths": "^4.2.1",
-    "wrangler": "^4.151.3"
+    "wrangler": "^4.169.0"
   }
 }
