@@ -18,7 +18,10 @@
     "./cycling-read": "./src/cycling/read.ts",
     "./deaths-read": "./src/deaths/read.ts",
     "./deaths-model": "./src/deaths/model.ts",
-    "./streets-model": "./src/samu/streets-model.ts"
+    "./streets-model": "./src/samu/streets-model.ts",
+    "./budget-stage": "./src/budget-stage.ts",
+    "./budget-catalog": "./src/budget-catalog.ts",
+    "./budget-catalog-seed": "./src/budget-catalog-seed.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",

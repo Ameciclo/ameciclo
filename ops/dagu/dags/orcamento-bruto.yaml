@@ -1,0 +1,19 @@
+# Execução manual até existir volume persistente restrito, política de retenção e conciliação.
+# Não publica nem grava no banco. PE inclui identificadores de credores: proteger o volume e seus backups.
+description: Coleta e preserva recurso orçamentário bruto, sem publicar
+labels:
+  - fonte=orcamento
+params:
+  - FONTE: "recife"
+  - ANO: "2026"
+env:
+  - BUDGET_RAW_DIR: ${BUDGET_RAW_DIR}
+  - ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL}
+  - BUDGET_SOURCE: ${FONTE}
+  - BUDGET_YEAR: ${ANO}
+handler_on:
+  failure:
+    run: sh /opt/scripts/avisar.sh "orcamento-bruto falhou"
+steps:
+  - name: coletar
+    run: sh -c 'node /opt/scripts/coletar-orcamento.mjs "$BUDGET_SOURCE" "$BUDGET_YEAR"'

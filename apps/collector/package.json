@@ -4,13 +4,19 @@
   "type": "module",
   "scripts": {
     "collect": "tsx src/collect.ts",
+    "collect:budget": "tsx src/budget/collect.ts",
+    "stage:budget": "tsx src/budget/stage.ts",
+    "seed:budget": "tsx src/budget/seed-catalog.ts",
+    "reconcile:recife": "tsx src/budget/reconcile-recife.ts",
     "typecheck": "tsc",
     "test": "vitest run",
-    "bundle": "esbuild src/collect.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist-scripts/coletar-osm.mjs --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\""
+    "bundle": "esbuild src/collect.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist-scripts/coletar-osm.mjs --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
+    "bundle:budget": "esbuild src/budget/collect.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist-scripts/coletar-orcamento.mjs --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\""
   },
   "dependencies": {
     "@ameciclo/db": "workspace:*",
     "aws4fetch": "^1.0.20",
+    "csv-parse": "^7.0.3",
     "tsx": "^4.23.15"
   },
   "devDependencies": {

@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Bike, ChevronDown, ClipboardList, History, Ambulance, HeartPulse, LayoutDashboard, Map, MapPin, Route, Users2 } from "lucide-react";
+import { BookOpen, Bike, ChevronDown, ClipboardList, History, Ambulance, HeartPulse, LayoutDashboard, Map, MapPin, Route, Users2, Wallet } from "lucide-react";
 import { cn } from "@ameciclo/ui/lib/utils";
 
 type Icon = React.ComponentType<{ className?: string }>;
@@ -20,6 +20,7 @@ type NavGroup = {
 const TOP: NavLink = { to: "/", label: "Dashboard", icon: LayoutDashboard, exact: true };
 
 const GROUPS: NavGroup[] = [
+  { label: "Orçamento", icon: Wallet, items: [{ to: "/orcamento/configuracao", label: "Configurar ações", icon: Wallet }] },
   {
     label: "Contagens",
     icon: Users2,

@@ -17,7 +17,7 @@ COPY packages/ui/package.json packages/ui/
 RUN pnpm install --frozen-lockfile --filter @ameciclo/db... --filter @ameciclo/collector...
 COPY packages/db packages/db
 COPY apps/collector apps/collector
-RUN pnpm --filter @ameciclo/db db:bundle-scripts && pnpm --filter @ameciclo/collector bundle
+RUN pnpm --filter @ameciclo/db db:bundle-scripts && pnpm --filter @ameciclo/collector bundle && pnpm --filter @ameciclo/collector bundle:budget
 
 FROM ghcr.io/dagucloud/dagu:latest
 COPY --from=scripts /usr/local/bin/node /usr/local/bin/node

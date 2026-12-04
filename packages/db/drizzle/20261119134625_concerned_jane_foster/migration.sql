@@ -1,0 +1,1 @@
+ALTER TABLE "budget_staging_row" ADD COLUMN "approved" numeric(24,2);

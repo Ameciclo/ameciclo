@@ -62,19 +62,11 @@ const FEATURED_PAGES = [
     target: "",
   },
   {
-    title: "Orçamento Estadual para o Clima",
+    title: "Orçamento da Mobilidade",
     src: "/icons/home/logo2.1d0f07c6.png",
-    url: "/dados/loa",
+    url: "/dados/orcamento-mobilidade",
     description:
-      "Monitoramento do orçamento estadual conforme sua contribuição climática.",
-    target: "",
-  },
-  {
-    title: "Orçamento Municipal para o Clima",
-    src: "/icons/home/header-logo.4f44929c.png",
-    url: "/dados/dom",
-    description:
-      "Monitoramento do orçamento municipal conforme sua contribuição climática.",
+      "Monitoramento do orçamento público da mobilidade no Recife e em Pernambuco.",
     target: "",
   },
   {
