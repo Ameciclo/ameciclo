@@ -4,6 +4,11 @@ export const BUDGET_SOURCES = {
     catalog: "https://dados.recife.pe.gov.br/api/3/action/package_show?id=despesas-orcamentarias",
     resourceName: /despesa funcional program[aá]tica/i,
   },
+  "recife-detalhada": {
+    // 2011-2023 annual files, one detailed execution per empenho movement.
+    catalog: "https://dados.recife.pe.gov.br/api/3/action/package_show?id=despesas-orcamentarias",
+    resourceName: /despesas or[çc]ament[áa]rias/i,
+  },
   pe: {
     catalog: "https://dados.pe.gov.br/api/3/action/package_show?id=todas-despesas-detalhadas",
     resourceName: /despesas[_ ]detalhadas/i,
@@ -26,7 +31,7 @@ export function selectResource(entity: BudgetEntity, year: number, resources: Re
   if (candidates.length !== 1) throw new Error(`Esperado um CSV para ${entity}/${year}; encontrados ${candidates.length}. Revisão manual necessária.`);
   const resource = candidates[0]!;
   const url = new URL(resource.url);
-  const allowed = entity === "recife" ? ["dados.recife.pe.gov.br"] : ["dados.pe.gov.br", "www.dados.pe.gov.br"];
+  const allowed = entity === "recife" || entity === "recife-detalhada" ? ["dados.recife.pe.gov.br"] : ["dados.pe.gov.br", "www.dados.pe.gov.br"];
   if (url.protocol !== "https:" || !allowed.includes(url.hostname)) throw new Error("URL do recurso fora do portal oficial");
   return resource;
 }

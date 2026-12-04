@@ -16,6 +16,11 @@ const itemSchema = z.object({
   granularidade_do_valor: optionalText,
   evidencia_financeira: z.object({ url: optionalText, localizador: optionalText }).catchall(z.json()).nullish(),
   evidencia_configuracao_url: z.union([z.literal(""), z.url({ protocol: /^https?$/ })]).nullish(),
+  // Human review is explicit and never inferred from an AI proposal.
+  status_validacao_humana: z.enum(["pendente", "aprovada", "rejeitada"]).nullish(),
+  revisor: optionalText,
+  data_revisao: optionalText,
+  nota_validacao: optionalText,
 }).catchall(z.json());
 export const budgetCatalogSchema = z.object({
   metadata: z.record(z.string(), z.json()), fontes: z.array(z.json()).max(200), classificacoes: z.array(itemSchema).max(5000),

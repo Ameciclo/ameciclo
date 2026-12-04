@@ -7,12 +7,15 @@ import { parse } from "csv-parse";
 import { withDb } from "@ameciclo/db";
 import { stageBudgetImport, type BudgetStageRow } from "@ameciclo/db/budget-stage";
 import { normalizeRecifeRow, validateRecifeColumns } from "./recife";
+import { normalizeRecifeDetailedRow, validateRecifeDetailedColumns } from "./recife-detalhada";
 import { validatePeLoaColumns, validatePeLoaRow } from "./pe-loa";
 import { normalizePeRow, validatePeColumns } from "./pe";
 
-const PARSER_VERSION = "1";
+// Parser behavior changes when historical formats are added; same bytes with a
+// different parser must never reuse an already staged version.
+const PARSER_VERSION = "2";
 type Manifest = {
-  entity: "recife" | "pe-loa" | "pe"; year: number; resourceId: string; resourceName: string;
+  entity: "recife" | "recife-detalhada" | "pe-loa" | "pe"; year: number; resourceId: string; resourceName: string;
   sourceUrl: string; sourceLastModified: string | null; collectedAt: string;
   sha256: string; bytes: number; file: string; validation: { rows: number }; status: string;
 };
@@ -20,7 +23,7 @@ type Manifest = {
 function parseManifest(value: unknown): Manifest {
   if (!value || typeof value !== "object") throw new Error("Manifesto inválido");
   const m = value as Manifest;
-  if ((m.entity !== "recife" && m.entity !== "pe-loa" && m.entity !== "pe") || !Number.isInteger(m.year) || m.year < 2000 || m.year > 2100 ||
+  if ((m.entity !== "recife" && m.entity !== "recife-detalhada" && m.entity !== "pe-loa" && m.entity !== "pe") || !Number.isInteger(m.year) || m.year < 2000 || m.year > 2100 ||
       !/^[a-f0-9]{64}$/.test(m.sha256) || m.file !== `${m.sha256}.csv` || !Number.isSafeInteger(m.bytes) || m.bytes <= 0 ||
       !m.resourceId || !m.resourceName || !m.sourceUrl || !Number.isFinite(Date.parse(m.collectedAt)) ||
       !Number.isSafeInteger(m.validation?.rows) || m.validation.rows <= 0 || m.status !== "raw_unreconciled") {
@@ -31,10 +34,17 @@ function parseManifest(value: unknown): Manifest {
 
 async function* readRows(path: string, manifest: Manifest): AsyncGenerator<BudgetStageRow> {
   const isRecife = manifest.entity === "recife";
+  const isRecifeDetailed = manifest.entity === "recife-detalhada";
   const isPe = manifest.entity === "pe";
   const csv = createReadStream(path).pipe(parse({
-    bom: true, delimiter: isRecife || isPe ? ";" : ",", skip_empty_lines: true,
-    columns: (headers: string[]) => { if (isRecife) validateRecifeColumns(headers); else if (isPe) validatePeColumns(headers); else validatePeLoaColumns(headers); return headers; },
+    bom: true, delimiter: isRecife || isRecifeDetailed || isPe ? ";" : ",", skip_empty_lines: true,
+    columns: (headers: string[]) => {
+      if (isRecife) validateRecifeColumns(headers);
+      else if (isRecifeDetailed) validateRecifeDetailedColumns(headers);
+      else if (isPe) validatePeColumns(headers);
+      else validatePeLoaColumns(headers);
+      return headers;
+    },
   }));
   let rowNumber = 0;
   for await (const value of csv) {
@@ -45,6 +55,15 @@ async function* readRows(path: string, manifest: Manifest): AsyncGenerator<Budge
       yield { rowNumber, month: data.month, functionCode: data.functionCode, subfunctionCode: data.subfunctionCode,
         programCode: data.programCode, actionCode: data.actionCode, actionTitle: data.actionTitle, fundingCode: data.sourceCode,
         initial: data.initial, updated: data.updated, committed: data.committed, liquidated: data.liquidated, paid: data.paid, original: row };
+    } else if (isRecifeDetailed) {
+      const data = normalizeRecifeDetailedRow(row, manifest.year);
+      // Creditor identities belong to the restricted raw file only.
+      const { credor_codigo: _creditorCode, credor_nome: _creditorName, ...sanitized } = row;
+      yield { rowNumber, month: data.month, agencyCode: data.agencyCode, agencyName: data.agencyName,
+        functionCode: data.functionCode, subfunctionCode: data.subfunctionCode, programCode: data.programCode,
+        actionCode: data.actionCode, actionTitle: data.actionTitle, fundingCode: data.fundingCode,
+        commitmentNumber: data.commitmentNumber, commitmentYearHint: data.commitmentYearHint,
+        committed: data.committed, liquidated: data.liquidated, paid: data.paid, original: sanitized };
     } else if (isPe) {
       const data = normalizePeRow(row);
       // The original file may identify individual creditors; do not copy those

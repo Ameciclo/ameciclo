@@ -43,6 +43,13 @@ function BudgetAction() {
         <p className="mt-3">{item.justificativa_configuracao || item.justificativa_ia || "Justificativa não informada."}</p>
         <p className="mt-2 text-sm">Interpretação climática proposta: {typeof item.efeito_climatico_proposto === "string" ? item.efeito_climatico_proposto.replaceAll("_", " ") : "indeterminada"}. Não comprova redução ou aumento de emissões.</p>
       </section>
+      <section className="rounded-lg border p-5"><h2 className="text-lg font-semibold">Validação humana</h2>
+        <p className="mt-2">{(item.status_validacao_humana ?? "pendente") === "pendente" && "Pendente: proposta de IA ainda não validada por pessoa."}
+          {item.status_validacao_humana === "aprovada" && <>Aprovada{item.revisor ? ` por ${item.revisor}` : ""}{item.data_revisao ? ` em ${item.data_revisao}` : ""}. A aprovação é declaratória: registra a responsabilidade informada, não substitui auditoria.</>}
+          {item.status_validacao_humana === "rejeitada" && <>Rejeitada{item.revisor ? ` por ${item.revisor}` : ""}{item.data_revisao ? ` em ${item.data_revisao}` : ""}. A proposta não deve entrar em somas de mobilidade.</>}
+        </p>
+        {item.nota_validacao && <blockquote className="mt-3 border-l-2 border-gray-300 pl-3 text-gray-600">{item.nota_validacao}</blockquote>}
+      </section>
       <section className="rounded-lg border p-5"><h2 className="text-lg font-semibold">Evidência indicada</h2>
         {href ? <p className="mt-2"><a className="text-ameciclo underline" href={href} target="_blank" rel="noreferrer">Consultar documento</a>{!item.evidencia_configuracao_url && item.evidencia?.localizador ? ` · ${item.evidencia.localizador}` : ""}</p> : <p className="mt-2">Não informada.</p>}
         {!item.evidencia_configuracao_url && item.evidencia?.trecho_curto && <blockquote className="mt-3 border-l-2 border-gray-300 pl-3 text-gray-600">{item.evidencia.trecho_curto}</blockquote>}

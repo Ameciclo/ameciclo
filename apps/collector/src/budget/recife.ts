@@ -18,14 +18,17 @@ export function validateRecifeColumns(headers: string[]) {
 export function normalizeRecifeRow(row: Record<string, string>, expectedYear: number) {
   const year = Number(row.Ano?.trim());
   const month = Number(row["Mês"]?.trim());
-  if (year !== expectedYear || !Number.isInteger(month) || month < 1 || month > 12) throw new Error("Ano ou mês inválido");
+  if (year !== expectedYear || !Number.isInteger(month) || month < 0 || month > 12) throw new Error("Ano ou mês inválido");
+  // 2024 uses "Mês" 0 as an all-zero placeholder line; it is stored as absent,
+  // never as a fake month, and the raw value stays in the original JSON.
+  const normalizedMonth = month === 0 ? null : month;
   const code = (name: string) => {
     const value = row[name]?.trim();
     if (!value) throw new Error(`Código obrigatório ausente: ${name}`);
     return value;
   };
   return {
-    year, month,
+    year, month: normalizedMonth,
     functionCode: code("Código da Função"), subfunctionCode: code("Código de Sub-função"),
     programCode: code("Código de Programa"), actionCode: code("Código da Ação"),
     actionTitle: code("Ação"), sourceCode: code("Código da Fonte"),

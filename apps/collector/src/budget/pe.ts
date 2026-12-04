@@ -8,9 +8,10 @@ export function validatePeColumns(headers: string[]) {
 }
 
 export function normalizePeRow(row: Record<string, string>) {
-  const number = row.numero_empenho?.trim();
-  if (!number) throw new Error("Número de empenho ausente em PE");
-  const match = /^(\d{4})NE/i.exec(number);
+  // Historical files contain rows without a commitment number; the absence is
+  // recorded, never guessed, and does not discard the whole year.
+  const number = row.numero_empenho?.trim() || null;
+  const match = number ? /^(\d{4})NE/i.exec(number) : null;
   // Prefix is a hint, not proof of accounting treatment or reference date.
   const commitmentYearHint = match ? Number(match[1]) : null;
   const splitCode = (name: string) => {

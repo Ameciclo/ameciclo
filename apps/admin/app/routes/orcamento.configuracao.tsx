@@ -12,6 +12,8 @@ type Item = {
   orgao_codigo: string | null; inclusao_proposta: string; modos_propostos: string[];
   justificativa_ia?: string; justificativa_configuracao?: string; status_revisao: string;
   evidencia_configuracao_url?: string;
+  status_validacao_humana?: "pendente" | "aprovada" | "rejeitada";
+  revisor?: string; data_revisao?: string; nota_validacao?: string;
   proposta_original?: { inclusao: string; modos: string[] };
   evidencia?: { url?: string; localizador?: string; trecho_curto?: string };
   limites?: string; [key: string]: unknown;
@@ -197,11 +199,24 @@ function ConfiguracaoOrcamento() {
       <p className="text-sm text-muted-foreground">{items.length} de {data.classificacoes.length} registros · ações e subações são mostradas separadamente, sem atribuição de valores.</p>
       <div className="space-y-3">{items.map((item) => <section key={item.id} className="rounded-lg border bg-card p-4">
         <h2 className="font-semibold">{item.subacao_codigo ? `${item.subacao_codigo} · ${item.subacao_nome_original ?? "Subação"}` : `${item.acao_codigo} · ${item.acao_nome_original}`}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">{item.ente === "recife" ? "Recife" : "Pernambuco"} · {item.exercicio} · programa {item.programa_codigo} · ação {item.acao_codigo}{item.orgao_codigo ? ` · órgão ${item.orgao_codigo}` : " · órgão não informado"} · {item.nivel === "subacao" ? "subação" : "ação"}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{item.ente === "recife" ? "Recife" : "Pernambuco"} · {item.exercicio} · programa {item.programa_codigo} · ação {item.acao_codigo}{item.orgao_codigo ? ` · órgão ${item.orgao_codigo}` : " · órgão não informado"} · {item.nivel === "subacao" ? "subação" : "ação"} · validação humana: {item.status_validacao_humana ?? "pendente"}{item.revisor ? ` (${item.revisor}${item.data_revisao ? `, ${item.data_revisao}` : ""})` : ""}</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-sm">Considerar para mobilidade<select className={fieldClass} value={item.inclusao_proposta} onChange={(e) => update(item.id, { inclusao_proposta: e.target.value })}>{INCLUSION.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label className="space-y-1 text-sm">Modo proposto<select className={fieldClass} value={item.modos_propostos.length === 1 ? item.modos_propostos[0] : "multimodal_nao_desagregado"} onChange={(e) => update(item.id, { modos_propostos: [e.target.value] })}>{MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1 text-sm">Validação humana<select className={fieldClass} value={item.status_validacao_humana ?? "pendente"} onChange={(e) => {
+            const status = e.target.value as Item["status_validacao_humana"];
+            // Aprovar ou rejeitar registra o responsável informado e a data; voltar a pendente não apaga a nota.
+            update(item.id, status === "pendente" ? { status_validacao_humana: status } : {
+              status_validacao_humana: status,
+              revisor: editor.trim() || item.revisor || "não informado",
+              data_revisao: new Date().toISOString().slice(0, 10),
+            });
+          }}><option value="pendente">Pendente</option><option value="aprovada">Aprovada</option><option value="rejeitada">Rejeitada</option></select></label>
+          <p className="self-end text-xs text-muted-foreground">A validação é declaratória: registra quem informou e a nota. Preencha o campo “Responsável” antes de aprovar ou rejeitar.</p>
+        </div>
+        <label className="mt-3 block space-y-1 text-sm">Nota da validação<textarea className={fieldClass} rows={2} value={item.nota_validacao ?? ""} onChange={(e) => update(item.id, { nota_validacao: e.target.value })} placeholder="Por que esta classificação foi aprovada, corrigida ou rejeitada?" /></label>
         <label className="mt-3 block space-y-1 text-sm">Justificativa da configuração<textarea className={fieldClass} rows={2} value={item.justificativa_configuracao ?? ""} onChange={(e) => update(item.id, { justificativa_configuracao: e.target.value })} placeholder="Por que esta ação foi classificada assim?" /></label>
         <label className="mt-3 block space-y-1 text-sm">Link da evidência da configuração (opcional)<input className={fieldClass} type="url" value={item.evidencia_configuracao_url ?? ""} onChange={(e) => update(item.id, { evidencia_configuracao_url: e.target.value })} placeholder="https://..." /></label>
         <details className="mt-3 text-sm"><summary className="cursor-pointer font-medium">Proposta original e evidência</summary>

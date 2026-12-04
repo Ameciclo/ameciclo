@@ -12,4 +12,5 @@ export const budgetSearchSchema = z.object({
   programa: z.string().max(100).optional().catch(undefined),
   nivel: z.enum(["acao", "subacao"]).optional().catch(undefined),
   revisao: z.enum(["ia_nao_verificada", "outras"]).optional().catch(undefined),
+  validacao: z.enum(["pendente", "aprovada", "rejeitada"]).optional().catch(undefined),
 });

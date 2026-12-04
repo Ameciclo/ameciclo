@@ -4,7 +4,7 @@ import { budgetExploreQueryOptions } from "~/queries/dados.orcamento-exploracao"
 import { budgetCurrency } from "./format";
 import { StageBars } from "./StageBars";
 
-const names = { recife: "Recife · execução", "pe-loa": "Pernambuco · LOA", pe: "Pernambuco · execução" };
+const names = { recife: "Recife · execução", "recife-detalhada": "Recife · execução detalhada (antigo)", "pe-loa": "Pernambuco · LOA", pe: "Pernambuco · execução" };
 
 export function ExploreBudget() {
   const [importId, setImportId] = useState<number>();

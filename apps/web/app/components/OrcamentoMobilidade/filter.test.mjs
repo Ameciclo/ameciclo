@@ -24,3 +24,10 @@ test("filtros de programa, órgão, nível e situação não inventam revisão",
   assert.ok(rows.every((row) => row.programa_codigo === "1304" && row.orgao_codigo === "5011" && row.nivel === "acao" && row.status_revisao === "ia_nao_verificada"));
   assert.equal(filterBudgetActions(catalog, { revisao: "outras" }).length, 0);
 });
+
+test("validação humana ausente conta como pendente e não esconde registro", () => {
+  const rows = filterBudgetActions(catalog, { ente: "recife", ano: 2026, validacao: "pendente" });
+  assert.ok(rows.length > 0);
+  assert.ok(rows.every((row) => (row.status_validacao_humana ?? "pendente") === "pendente"));
+  assert.equal(filterBudgetActions(catalog, { validacao: "aprovada" }).length, 0);
+});

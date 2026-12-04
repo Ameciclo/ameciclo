@@ -31,7 +31,7 @@ async function main() {
   const csv = createReadStream(path).pipe(parse({ bom: true, delimiter: ";", skip_empty_lines: true, columns: (h: string[]) => { validateRecifeColumns(h); return h; } }));
   for await (const value of csv) {
     const row = normalizeRecifeRow(value as Record<string, string>, CONTROL.year);
-    if (row.month > CONTROL.month) continue;
+    if ((row.month ?? 0) > CONTROL.month) continue;
     const natural = JSON.stringify([row.year, row.month, row.functionCode, row.subfunctionCode, row.programCode, row.actionCode, row.sourceCode]);
     if (seen.has(natural)) duplicates++; else seen.add(natural);
     count++;

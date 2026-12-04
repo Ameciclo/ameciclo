@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { selectResource } from "./sources";
 import { decimal, normalizeRecifeRow, validateRecifeColumns } from "./recife";
+import { normalizeRecifeDetailedRow, validateRecifeDetailedColumns } from "./recife-detalhada";
 import { normalizePeRow, validatePeColumns } from "./pe";
 
 describe("fontes orçamentárias", () => {
@@ -32,5 +33,41 @@ describe("fontes orçamentárias", () => {
     expect(result.action.code).toBe("0012");
     expect(result.paid).toBe("123.45");
     expect(() => validatePeColumns(["numero_empenho"])).toThrow();
+  });
+  it("registra ausência de empenho em arquivos históricos sem descartar o ano", () => {
+    const row = { numero_empenho: "", unidade_gestora: "Órgão", credor: "Não publicar", cd_nm_funcao: "04 - ADMINISTRAÇÃO", cd_nm_subfuncao: "122 - GERAL", cd_nm_prog: "0001 - PROGRAMA", cd_nm_acao: "0012 - AÇÃO", cd_nm_subacao: "0000 - OUTRAS", cd_ds_fonte_recurso: "0101 - FONTE", vlrempenhado: "10.0", vlrliquidado: "", vlrtotalpago: "0.0" };
+    const result = normalizePeRow(row);
+    expect(result.commitmentNumber).toBeNull();
+    expect(result.commitmentYearHint).toBeNull();
+    expect(result.liquidated).toBeNull();
+  });
+  it("normaliza a execução detalhada antiga do Recife sem dotação", () => {
+    const row = {
+      ano_movimentacao: "2015", mes_movimentacao: "3", orgao_codigo: "12", orgao_nome: "CTTU", funcao_codigo: "15", subfuncao_codigo: "451",
+      programa_codigo: "1304", programa_nome: "MOBILIDADE URBANA", acao_codigo: "1563", acao_nome: "SISTEMA VIÁRIO",
+      fonte_recurso_codigo: "0700", empenho_ano: "2014", empenho_numero: "00123", valor_empenhado: "100.5", valor_liquidado: "0.0", valor_pago: "",
+      credor_nome: "Não publicar",
+    };
+    validateRecifeDetailedColumns(Object.keys(row));
+    const result = normalizeRecifeDetailedRow(row, 2015);
+    expect(result.month).toBe(3);
+    expect(result.commitmentNumber).toBe("00123");
+    expect(result.commitmentYearHint).toBe(2014);
+    expect(result.paid).toBeNull();
+    expect(() => normalizeRecifeDetailedRow(row, 2016)).toThrow();
+    expect(() => validateRecifeDetailedColumns(["ano_movimentacao"])).toThrow();
+  });
+  it("aceita vírgula decimal do formato 2023 sem perder a validação estrita dos demais", () => {
+    const row = {
+      ano_movimentacao: "2023", mes_movimentacao: "1", orgao_codigo: "12", orgao_nome: "CTTU", funcao_codigo: "15", subfuncao_codigo: "451",
+      programa_codigo: "1304", programa_nome: "MOBILIDADE URBANA", acao_codigo: "1563", acao_nome: "SISTEMA VIÁRIO",
+      fonte_recurso_codigo: "0700", empenho_ano: "2022", empenho_numero: "00123", valor_empenhado: "16229,00", valor_liquidado: "1.234.567,89", valor_pago: "0,00",
+      credor_nome: "Não publicar",
+    };
+    const result = normalizeRecifeDetailedRow(row, 2023);
+    expect(result.committed).toBe("16229.00");
+    expect(result.liquidated).toBe("1234567.89");
+    expect(result.paid).toBe("0.00");
+    expect(() => decimal("1,23")).toThrow();
   });
 });

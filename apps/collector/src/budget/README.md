@@ -2,12 +2,21 @@
 
 O coletor descobre recursos no CKAN e grava o CSV em fluxo, endereçado por SHA-256, mais um manifesto por consulta com URL, metadados, horário de coleta e limitações. Um arquivo igual não é duplicado; cada consulta mantém sua própria proveniência. Recife e LOA de PE passam por validação básica de colunas e exercício; Recife também valida os meses. A execução de PE é validada por colunas, número de empenho e valores, mas seu exercício é inferido do recurso, não de uma coluna na linha. Valores são tratados como strings decimais, não `number`.
 
+Fontes suportadas:
+
+- `recife` — Despesa Funcional Programática (2024 em diante): movimentação mensal por crédito. A dotação inicial aparece no mês de criação; "Dotação Atualizada" carrega a base no primeiro mês e as alterações seguintes; empenho, liquidação e pagamento são movimentos do mês. 2024 inclui linhas "Mês 0" zeradas, registradas como mês ausente. A soma por ação confere com a LOA em amostras conferidas (ex.: ação 2143 de 2026 soma exatamente R$ 80.000,00), mas a conciliação com o RREO ainda falhou e a hipótese segue não verificada.
+- `recife-detalhada` — Despesas orçamentárias anuais (2011-2023): execução detalhada por empenho, sem dotação. Valores de 2023 usam vírgula decimal; o parser normaliza. Credores ficam só no arquivo bruto restrito.
+- `pe` — Despesas detalhadas (2008-2026): empenho, liquidação e pagamento por linha; arquivos históricos podem ter linhas sem número de empenho, registradas como ausentes.
+- `pe-loa` — LOA estadual (2025-2026): valor aprovado por órgão/UO/ação.
+
 ```sh
-BUDGET_RAW_DIR=/caminho/persistente pnpm --filter @ameciclo/collector collect:budget recife 2025
 BUDGET_RAW_DIR=/caminho/persistente pnpm --filter @ameciclo/collector collect:budget recife 2026
+BUDGET_RAW_DIR=/caminho/persistente pnpm --filter @ameciclo/collector collect:budget recife-detalhada 2015
 BUDGET_RAW_DIR=/caminho/persistente pnpm --filter @ameciclo/collector collect:budget pe 2026
 BUDGET_RAW_DIR=/caminho/persistente pnpm --filter @ameciclo/collector collect:budget pe-loa 2026
 ```
+
+O portal do CKAN limita requisições em rajada: anos seguidos podem falhar com HTTP 503 e devem ser repetidos com intervalo.
 
 O Dagu oferece `orcamento-bruto` para execução **manual** após configurar `BUDGET_RAW_DIR` num volume persistente com backup, retenção e acesso restrito. Os arquivos do Estado podem incluir identificadores de credores e observações: não usar volume público. O diretório criado tem modo 0700 e os arquivos, 0600. Configure permissões também para diretórios preexistentes e backups.
 
@@ -36,8 +45,10 @@ O catálogo pode ter vários recursos para o mesmo ano: nesse caso o processo fa
 - Contagens, Sinistros Fatais, Vias Inseguras e Perfil usam Banner/Breadcrumb, consultas React Query, filtros na URL, tratamento de indisponibilidade e visualizações adequadas às suas métricas. Sinistros e Vias compartilham `PageHeader`, `StatCard`, `Block` e componentes de tabelas/gráficos; o orçamento reutiliza os dois primeiros e segue seus padrões de seções e filtros.
 - O CSV de execução do Recife e os CSVs de LOA e execução de Pernambuco são fontes oficiais baixadas; o staging privado guarda linhas e proveniência, sem significar publicação ou conciliação. O estado de importação mostrado na página vem do banco conectado a cada ambiente. Data de coleta, data do metadado e competência efetiva são coisas diferentes.
 - O catálogo inicial tem 24 registros de Recife, gerados por IA e não verificados; as previsões citadas nele são extrações de pesquisa, não dados financeiros conciliados. Não há classificação inicial de Pernambuco. O catálogo compartilhado é versionado separadamente e seus rótulos de revisão são declaratórios; não provam revisão independente.
-- Indicadores, percentuais, séries, cortes e totais de mobilidade não possuem dados suficientemente conciliados para cálculo nesta versão. A página usa indisponibilidade explícita, não números simulados. A exploração das linhas fica atrás de uma seção técnica só em desenvolvimento e não é um produto público.
-- A exportação atual contém propostas de classificação filtradas, não valores oficiais conciliados. Em desenvolvimento, fichas de ações do Recife consultam possíveis correspondências por programa e ação e mostram linhas individuais sem somá-las; o CSV não identifica unidade orçamentária nem subação e não confirma o vínculo. As fichas ainda não vinculam contratos, entregas ou histórico financeiro a ações; essas ligações não podem ser inferidas por semelhança de nomes.
+- Cada proposta carrega validação humana explícita (`status_validacao_humana`: pendente, aprovada ou rejeitada) com responsável, data e nota declarados no admin. Aprovação registra responsabilidade informada; não substitui auditoria nem verificação de identidade. A ausência do campo conta como pendente.
+- A página soma por ano e por modo apenas dentro da amostra com valor documentado, sempre rotulada como hipótese; séries anuais mostram a soma das linhas de cada arquivo e não devem ser comparadas entre formatos (detalhado 2011-2023 não tem dotação) sem ressalva. O corte por programa 1304 é hipótese de universo, não definição final de mobilidade.
+- Indicadores, percentuais, séries, cortes e totais de mobilidade não possuem dados conciliados para publicação nesta versão; a exploração das linhas e as séries ficam restritas ao desenvolvimento. A exportação atual contém propostas de classificação filtradas, não valores oficiais conciliados, e inclui as colunas de validação humana.
+- As fichas ainda não vinculam contratos, entregas ou histórico financeiro a ações; essas ligações não podem ser inferidas por semelhança de nomes. Em desenvolvimento, fichas do Recife consultam possíveis correspondências por programa e ação e mostram linhas individuais sem somá-las como total da ação.
 
 ## Configuração compartilhada experimental
 

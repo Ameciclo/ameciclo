@@ -11,5 +11,6 @@ export function filterBudgetActions(catalog: BudgetCatalog, search: z.infer<type
     (!search.programa || item.programa_codigo === search.programa) &&
     (!search.orgao || item.orgao_codigo === search.orgao) &&
     (!search.revisao || (search.revisao === "ia_nao_verificada" ? item.status_revisao === "ia_nao_verificada" : item.status_revisao !== "ia_nao_verificada")) &&
+    (!search.validacao || (item.status_validacao_humana ?? "pendente") === search.validacao) &&
     (!search.busca || [item.acao_codigo, item.acao_nome_original, item.subacao_codigo ?? "", item.subacao_nome_original ?? ""].some((s) => s.toLocaleLowerCase("pt-BR").includes(search.busca!.toLocaleLowerCase("pt-BR")))));
 }
