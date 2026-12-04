@@ -55,7 +55,7 @@ const FEATURED_PAGES = [
   },
   {
     title: "Execução Cicloviária",
-    src: "/icons/dados/mapa.svg",
+    src: "/icons/dados/cicloviario.svg",
     url: "/dados/execucaocicloviaria",
     description:
       "Monitoramento das estruturas cicloviárias projetadas e executadas conforme PDC.",
@@ -63,7 +63,7 @@ const FEATURED_PAGES = [
   },
   {
     title: "Orçamento Estadual para o Clima",
-    src: "/icons/home/logo2.1d0f07c6.png",
+    src: "/icons/dados/orcamento-da-mobilidade.svg",
     url: "/dados/loa",
     description:
       "Monitoramento do orçamento estadual conforme sua contribuição climática.",
@@ -71,7 +71,7 @@ const FEATURED_PAGES = [
   },
   {
     title: "Orçamento Municipal para o Clima",
-    src: "/icons/home/header-logo.4f44929c.png",
+    src: "/icons/dados/orcamento-da-mobilidade.svg",
     url: "/dados/dom",
     description:
       "Monitoramento do orçamento municipal conforme sua contribuição climática.",
@@ -79,7 +79,7 @@ const FEATURED_PAGES = [
   },
   {
     title: "Chamados de Sinistros",
-    src: "/icons/home/chamados_sinistros.svg",
+    src: "/icons/dados/chamados-de-sinistros.svg",
     url: "/dados/chamados-de-sinistros",
     description:
       "Detalhamento dos dados de chamados de sinistros pela SAMU.",
@@ -87,7 +87,7 @@ const FEATURED_PAGES = [
   },
   {
     title: "Vias Inseguras",
-    src: "/icons/home/vias-inseguras.svg",
+    src: "/icons/dados/vias-inseguras.svg",
     url: "/dados/viasinseguras",
     description:
       "Ranking das vias com maior concentração de sinistros de trânsito no Recife baseado nos dados do SAMU.",
@@ -95,15 +95,15 @@ const FEATURED_PAGES = [
   },
   {
     title: "Sinistros Fatais",
-    src: "/icons/home/sinistrosfatais.png",
+    src: "/icons/dados/sinistros-fatais.svg",
     url: "/dados/sinistros-fatais",
     description:
       "Dados de mortalidade no trânsito extraídos do DATASUS para análise de segurança viária.",
     target: "",
   },
   {
-    title: "CicloDados",
-    src: "/icons/dados/ciclodados.svg",
+    title: "Atlas Cicloviário",
+    src: "/icons/dados/atlas-cicloviario.svg",
     url: "/dados/ciclodados",
     description:
       "Plataforma integrada de dados sobre mobilidade urbana e infraestrutura cicloviária",

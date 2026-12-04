@@ -7,13 +7,13 @@ const dataSubPages = [
   { name: "Ideciclo", url: "/dados/ideciclo", icon: "/icons/dados/ideciclo.svg" },
   { name: "Documentos", url: "/dados/documentos", icon: "/icons/dados/relatorio.svg" },
   { name: "Perfil", url: "/dados/perfil", icon: "/icons/dados/perfil.svg" },
-  { name: "Execução Cicloviária", url: "/dados/execucaocicloviaria", icon: "/icons/dados/mapa.svg" },
-  { name: "LOA", url: "/dados/loa", icon: "/icons/home/logo2.1d0f07c6.png" },
-  { name: "DOM", url: "/dados/dom", icon: "/icons/home/header-logo.4f44929c.png" },
-  { name: "SAMU", url: "/dados/chamados-de-sinistros", icon: "/icons/home/chamados_sinistros.svg" },
-  { name: "Vias Inseguras", url: "/dados/viasinseguras", icon: "/icons/home/vias-inseguras.svg" },
-  { name: "Sinistros Fatais", url: "/dados/sinistros-fatais", icon: "/icons/home/sinistrosfatais.png" },
-  { name: "CicloDados", url: "/dados/ciclodados", icon: "/icons/dados/ciclodados.svg" },
+  { name: "Execução Cicloviária", url: "/dados/execucaocicloviaria", icon: "/icons/dados/cicloviario.svg" },
+  { name: "LOA", url: "/dados/loa", icon: "/icons/dados/orcamento-da-mobilidade.svg" },
+  { name: "DOM", url: "/dados/dom", icon: "/icons/dados/orcamento-da-mobilidade.svg" },
+  { name: "SAMU", url: "/dados/chamados-de-sinistros", icon: "/icons/dados/chamados-de-sinistros.svg" },
+  { name: "Vias Inseguras", url: "/dados/viasinseguras", icon: "/icons/dados/vias-inseguras.svg" },
+  { name: "Sinistros Fatais", url: "/dados/sinistros-fatais", icon: "/icons/dados/sinistros-fatais.svg" },
+  { name: "Atlas Cicloviário", url: "/dados/ciclodados", icon: "/icons/dados/atlas-cicloviario.svg" },
 ];
 
 export function DataSubmenu() {

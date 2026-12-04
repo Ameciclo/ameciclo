@@ -15,7 +15,7 @@ const dataSubPages = [
   { name: "SAMU", url: "/dados/chamados-de-sinistros" },
   { name: "Vias Inseguras", url: "/dados/viasinseguras" },
   { name: "Sinistros Fatais", url: "/dados/sinistros-fatais" },
-  { name: "CicloDados", url: "/dados/ciclodados" },
+  { name: "Atlas Cicloviário", url: "/dados/ciclodados" },
 ];
 
 export const Navbar = ({ pages }: any) => {
