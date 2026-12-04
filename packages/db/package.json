@@ -21,7 +21,8 @@
     "./streets-model": "./src/samu/streets-model.ts",
     "./budget-stage": "./src/budget-stage.ts",
     "./budget-catalog": "./src/budget-catalog.ts",
-    "./budget-catalog-seed": "./src/budget-catalog-seed.ts"
+    "./budget-catalog-seed": "./src/budget-catalog-seed.ts",
+    "./budget-explore": "./src/budget-explore.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",

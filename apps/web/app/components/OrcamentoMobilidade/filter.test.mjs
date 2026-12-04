@@ -17,3 +17,10 @@ test("busca o nome de uma subação sem alterar ação pai", () => {
   assert.ok(rows.some((row) => row.subacao_codigo === "00341"));
   assert.ok(rows.every((row) => row.acao_codigo === "1.563"));
 });
+
+test("filtros de programa, órgão, nível e situação não inventam revisão", () => {
+  const rows = filterBudgetActions(catalog, { ente: "recife", ano: 2026, programa: "1304", orgao: "5011", nivel: "acao", revisao: "ia_nao_verificada" });
+  assert.ok(rows.length > 0);
+  assert.ok(rows.every((row) => row.programa_codigo === "1304" && row.orgao_codigo === "5011" && row.nivel === "acao" && row.status_revisao === "ia_nao_verificada"));
+  assert.equal(filterBudgetActions(catalog, { revisao: "outras" }).length, 0);
+});
