@@ -34,6 +34,30 @@ export async function getBudgetSourceStatus(db: Db) {
 
 // Recife does not supply agency or subaction in this file. Matches are candidates
 // at the program/action level only, never a validated attribution to a unit.
+export type BudgetActionTotals = {
+  rows: number; months: number; sourceUrl: string;
+  initial: string | null; updated: string | null; committed: string | null; liquidated: string | null; paid: string | null;
+};
+
+export async function getRecifeActionTotals(db: Db, input: { year: number; program: string; action: string }) {
+  const imports = await db.execute<{ id: number; sourceUrl: string }>(sql`
+    SELECT id, source_url AS "sourceUrl"
+    FROM budget_import WHERE source = 'recife' AND fiscal_year = ${input.year}
+    ORDER BY collected_at DESC, id DESC LIMIT 1
+  `);
+  const selected = imports.rows[0];
+  if (!selected) return null;
+  const result = await db.execute<BudgetActionTotals>(sql`
+    SELECT count(*) AS rows, count(DISTINCT r.month) AS months,
+      sum(r.initial) AS initial, sum(r.updated) AS updated, sum(r.committed) AS committed,
+      sum(r.liquidated) AS liquidated, sum(r.paid) AS paid,
+      ${selected.sourceUrl} AS "sourceUrl"
+    FROM budget_staging_row r WHERE r.import_id = ${selected.id}
+      AND r.program_code = ${input.program} AND r.action_code = ${input.action}
+  `);
+  return result.rows[0] ?? null;
+}
+
 export async function getRecifeActionRows(db: Db, input: { year: number; program: string; action: string }) {  const imports = await db.execute<{ id: number; sourceUrl: string; collectedAt: string }>(sql`
     SELECT id, source_url AS "sourceUrl", collected_at::text AS "collectedAt"
     FROM budget_import WHERE source = 'recife' AND fiscal_year = ${input.year}

@@ -65,7 +65,9 @@ async function validatePe(path: string, year: number) {
   let unknownYearHints = 0;
   let missingCommitment = 0;
   const parser = createReadStream(path).pipe(parse({
-    bom: true, delimiter: ";", columns: (headers: string[]) => { validatePeColumns(headers); return headers; }, skip_empty_lines: true,
+    // Historical PE files (2012, 2013, 2018) use a comma delimiter; the parser
+    // decides from the header line instead of assuming the current format.
+    bom: true, delimiter: [";", ","], columns: (headers: string[]) => { validatePeColumns(headers); return headers; }, skip_empty_lines: true,
   }));
   for await (const value of parser) {
     const row = normalizePeRow(value as Record<string, string>);

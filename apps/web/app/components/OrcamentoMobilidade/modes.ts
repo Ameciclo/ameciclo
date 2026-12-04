@@ -15,6 +15,12 @@ export function centsToDecimal(cents: bigint): string {
   return `${negative ? "-" : ""}${absolute / 100n}.${(absolute % 100n).toString().padStart(2, "0")}`;
 }
 
+// Exact subtraction of two decimal money strings, in cents.
+export function subtractDecimal(minuend: string, subtrahend: string): string | null {
+  if (!/^-?\d{1,22}\.\d{2}$/.test(minuend) || !/^-?\d{1,22}\.\d{2}$/.test(subtrahend)) return null;
+  return centsToDecimal(toCents(minuend) - toCents(subtrahend));
+}
+
 export type ModeSampleRow = { mode: string; count: number; sum: string | null; cents: bigint | null };
 export type ModeSample = {
   rows: ModeSampleRow[];
@@ -24,6 +30,25 @@ export type ModeSample = {
   multiMode: number;
   sampleTotal: string | null;
 };
+
+export type ModeGroup = { key: string; label: string; color: string; count: number; sum: string | null; cents: bigint | null };
+
+const GROUPS: { key: string; label: string; color: string; modes: string[] }[] = [
+  { key: "ativa_coletivo", label: "Mobilidade ativa e transporte coletivo", color: "#057f7e", modes: ["bicicleta", "pedestre", "onibus", "transporte_coletivo", "trilhos", "mobilidade_ativa_sem_divisao"] },
+  { key: "individual_motorizado", label: "Automóvel e motocicleta", color: "#f47b80", modes: ["automovel", "motocicleta"] },
+  { key: "misto", label: "Misto ou compartilhado, sem divisão", color: "#aab7bd", modes: ["multimodal_nao_desagregado", "infraestrutura_compartilhada_indeterminada", "multiplas_sem_divisao"] },
+  { key: "sem_atribuicao", label: "Sem atribuição de modo", color: "#d5dcdf", modes: ["indeterminado", "nenhum_identificado"] },
+];
+
+// The same sample, grouped for the direct question: collective+active versus
+// individual motorized. Multi-mode proposals stay in "misto", never split.
+export function modeGroups(sample: ModeSample): ModeGroup[] {
+  return GROUPS.map((group) => {
+    const rows = sample.rows.filter((row) => group.modes.includes(row.mode));
+    const cents = rows.reduce<bigint | null>((acc, row) => (row.cents === null ? acc : (acc ?? 0n) + row.cents), null);
+    return { key: group.key, label: group.label, color: group.color, count: rows.reduce((acc, row) => acc + row.count, 0), cents, sum: cents === null ? null : centsToDecimal(cents) };
+  }).filter((group) => group.count > 0);
+}
 
 // The distribution covers only the AI sample with a documented LOA prediction
 // for the requested entity and year; it is never the budget universe.

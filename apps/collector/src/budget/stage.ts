@@ -37,7 +37,9 @@ async function* readRows(path: string, manifest: Manifest): AsyncGenerator<Budge
   const isRecifeDetailed = manifest.entity === "recife-detalhada";
   const isPe = manifest.entity === "pe";
   const csv = createReadStream(path).pipe(parse({
-    bom: true, delimiter: isRecife || isRecifeDetailed || isPe ? ";" : ",", skip_empty_lines: true,
+    // Recife is always semicolon-separated; PE history mixes semicolon and
+    // comma files, so both candidates are offered and detected per header.
+    bom: true, delimiter: isPe ? [";", ","] : isRecife || isRecifeDetailed ? ";" : ",", skip_empty_lines: true,
     columns: (headers: string[]) => {
       if (isRecife) validateRecifeColumns(headers);
       else if (isRecifeDetailed) validateRecifeDetailedColumns(headers);
