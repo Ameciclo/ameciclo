@@ -1,0 +1,31 @@
+# Observatório de Paraciclos e Bicicletários: extrai do OpenStreetMap o retrato de um
+# município (piloto: Recife) e substitui todas as camadas numa transação só.
+# Código: packages/db/scripts/import-osm-paraciclos.ts, compilado para /opt/scripts/import-osm-paraciclos.mjs.
+# Alimenta /dados/estacionamento-de-bicicletas (estacionamentos com geometria completa,
+# limite municipal por relação OSM, bairros, destinos urbanos, entradas e malha de ruas).
+#
+# Consulta o Overpass (espelho e servidor principal) em ~10 pedaços com retentativas;
+# recusa resultado pequeno demais (consulta que falhou em silêncio) e, se algo falhar no
+# meio, o retrato anterior continua de pé (PRD §7).
+#
+# Parâmetros: ALVO (staging ou producao), DRY_RUN (true só busca e relata; false substitui as tabelas parking_*).
+description: Importa do OpenStreetMap o retrato de paraciclos e bicicletários
+labels:
+  - fonte=osm
+params:
+  - ALVO: "staging"
+  - DRY_RUN: "true"
+env:
+  - DATABASE_URL_STAGING: ${DATABASE_URL_STAGING}
+  - DATABASE_URL_PRODUCAO: ${DATABASE_URL_PRODUCAO}
+  - ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL}
+  - OVERPASS_CONTACT: ${OVERPASS_CONTACT}
+handler_on:
+  failure:
+    run: sh /opt/scripts/avisar.sh "osm-paraciclos (${ALVO}) falhou"
+steps:
+  - name: importar
+    # Extração + validação + gravação atômica. Com DRY_RUN=true só busca e relata.
+    run: sh /opt/scripts/com-banco.sh node /opt/scripts/import-osm-paraciclos.mjs
+    env:
+      - DRY_RUN: ${DRY_RUN}

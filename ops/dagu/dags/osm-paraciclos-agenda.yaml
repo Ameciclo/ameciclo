@@ -1,0 +1,8 @@
+# Agenda semanal do retrato de paraciclos e bicicletários (PRD §7 sugere semanal,
+# configurável): roda o fluxo de importação em produção toda segunda às 8h, horário
+# de Recife, evitando o horário de pico do Overpass na Europa.
+description: Agenda a importação de paraciclos e bicicletários do OpenStreetMap
+schedule: "0 8 * * 1"
+steps:
+  - name: importar-producao
+    run: dagrun osm-paraciclos --params ALVO=producao,DRY_RUN=false
