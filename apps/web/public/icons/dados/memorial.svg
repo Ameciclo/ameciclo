@@ -10,13 +10,7 @@
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns="http://www.w3.org/2000/svg"
-   xmlns:svg="http://www.w3.org/2000/svg"><rect
-     x="0"
-     y="0"
-     width="120.33"
-     height="121.21"
-     rx="12"
-     style="fill:#000000" /><sodipodi:namedview
+   xmlns:svg="http://www.w3.org/2000/svg"><sodipodi:namedview
      id="namedview3"
      pagecolor="#ffffff"
      bordercolor="#000000"
@@ -38,7 +32,7 @@
        id="style1">.cls-1{fill:#00797b;}.cls-2{fill:none;stroke:#00797b;stroke-miterlimit:10;stroke-width:3.35px;}</style></defs><g
      id="g7"
      transform="matrix(0.26393988,0,0,0.26393988,50.732482,61.994015)"><circle
-       style="fill:#28220b;stroke-width:2.72632"
+       style="fill:#000000;stroke-width:2.72632"
        id="path7"
        cx="35.737377"
        cy="-5.2626214"
