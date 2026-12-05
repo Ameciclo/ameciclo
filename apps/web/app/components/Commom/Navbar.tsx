@@ -4,6 +4,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import { AmecicloLogo } from "./NavBar/AmecicloLogo";
 import { DataSubmenu } from "./NavBar/DataSubmenu";
 
+// Itens "em breve" permanecem não clicáveis até as páginas existirem.
+// Rotas futuras já definidas:
+//   Ideciclo      -> /dados/ideciclo
+//   Bicicletários -> /dados/bicicletarios (a definir)
+//   Orçamento     -> /dados/orcamento-mobilidade (em criação)
+//   Memorial      -> /dados/memorial (em criação em outra branch)
 const dataSubPages = [
   { name: "Publicações", url: "/dados/documentos" },
   { name: "Contagens", url: "/dados/contagens" },

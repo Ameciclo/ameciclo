@@ -3,11 +3,10 @@ import { useState, useEffect } from "react";
 
 interface ComingSoonButtonProps {
   name: string;
-  width?: string;
   icon?: string;
 }
 
-export function ComingSoonButton({ name, width = '130px', icon }: ComingSoonButtonProps) {
+export function ComingSoonButton({ name, icon }: ComingSoonButtonProps) {
   const [showComingSoon, setShowComingSoon] = useState(true);
 
   useEffect(() => {
@@ -19,8 +18,8 @@ export function ComingSoonButton({ name, width = '130px', icon }: ComingSoonButt
 
   return (
     <div
-      className="text-white text-xs font-medium tracking-wide px-3 py-1 rounded-md relative cursor-not-allowed inline-flex items-center justify-center text-center"
-      style={{ width, height: '28px' }}
+      className="text-white text-xs font-medium tracking-wide px-3 py-1 rounded-md relative cursor-not-allowed inline-flex items-center justify-center whitespace-nowrap select-none"
+      style={{ height: '28px' }}
     >
       <AnimatePresence mode="wait">
         <motion.div

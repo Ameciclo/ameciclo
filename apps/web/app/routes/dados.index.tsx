@@ -21,6 +21,12 @@ export const Route = createFileRoute("/dados/")({
   component: Dados,
 });
 
+// Cards "comingSoon" permanecem não clicáveis até as páginas existirem.
+// Rotas futuras já definidas:
+//   Índice de Desenvolvimento Cicloviário -> /dados/ideciclo
+//   Paraciclos e Bicicletários            -> /dados/bicicletarios (a definir)
+//   Orçamento para a Mobilidade           -> /dados/orcamento-mobilidade (em criação)
+//   Memorial de Ciclistas                 -> /dados/memorial (em criação em outra branch)
 const FEATURED_PAGES = [
   {
     title: "Nossas Publicações",

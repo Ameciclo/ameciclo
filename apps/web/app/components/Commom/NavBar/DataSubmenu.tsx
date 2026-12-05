@@ -10,6 +10,13 @@ type DataSubPage = {
   comingSoon?: boolean;
 };
 
+// Itens "em breve" permanecem não clicáveis até as páginas existirem.
+// Rotas futuras já definidas:
+//   Ideciclo     -> /dados/ideciclo
+//   Bicicletários -> /dados/bicicletarios (a definir)
+//   Orçamentário -> /dados/orcamento-mobilidade (em criação)
+//   Multas       -> /dados/multas (a definir)
+//   Memorial     -> /dados/memorial (em criação em outra branch)
 const dataSubPages: DataSubPage[] = [
   { name: "Publicações", url: "/dados/documentos", icon: "/icons/dados/relatorio.svg" },
   { name: "Contagens", url: "/dados/contagens", icon: "/icons/dados/contagem.svg" },
