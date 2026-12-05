@@ -31,7 +31,7 @@ export function ComingSoonButton({ name, icon }: ComingSoonButtonProps) {
           className="flex items-center gap-2"
         >
           {icon && (
-            <img src={icon} alt="" className="w-6 h-6 object-contain brightness-0 invert" aria-hidden="true" />
+            <img src={icon} alt="" className="w-6 h-6 object-contain" aria-hidden="true" />
           )}
           <span>{showComingSoon ? 'EM BREVE' : name}</span>
         </motion.div>
