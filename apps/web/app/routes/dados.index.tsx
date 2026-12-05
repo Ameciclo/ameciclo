@@ -23,23 +23,7 @@ export const Route = createFileRoute("/dados/")({
 
 const FEATURED_PAGES = [
   {
-    title: "Contagens",
-    src: "/icons/dados/contagem.svg",
-    url: "/dados/contagens",
-    description:
-      "Contagens das viagens de bicicleta e suas caracteristicas observáveis",
-    target: "",
-  },
-  {
-    title: "Ideciclo",
-    src: "/icons/dados/ideciclo.svg",
-    url: "#",
-    description: "Índice que mede a malha e qualidade da estrutura cicloviaria",
-    target: "",
-    comingSoon: true,
-  },
-  {
-    title: "Estudos e Pesquisas",
+    title: "Nossas Publicações",
     src: "/icons/dados/relatorio.svg",
     url: "/dados/documentos",
     description:
@@ -47,11 +31,27 @@ const FEATURED_PAGES = [
     target: "",
   },
   {
-    title: "Perfil",
+    title: "Contagens de Ciclistas",
+    src: "/icons/dados/contagem.svg",
+    url: "/dados/contagens",
+    description:
+      "Contagens das viagens de bicicleta e suas caracteristicas observáveis",
+    target: "",
+  },
+  {
+    title: "Pesquisa Perfil",
     src: "/icons/dados/perfil.svg",
     url: "/dados/perfil",
     description: "Dados socio-economicos dos ciclistas e suas percepções",
     target: "",
+  },
+  {
+    title: "Índice de Desenvolvimento Cicloviário",
+    src: "/icons/dados/ideciclo.svg",
+    url: "#",
+    description: "Índice que mede a malha e qualidade da estrutura cicloviaria",
+    target: "",
+    comingSoon: true,
   },
   {
     title: "Execução Cicloviária",
@@ -62,23 +62,25 @@ const FEATURED_PAGES = [
     target: "",
   },
   {
-    title: "Orçamento Estadual para o Clima",
-    src: "/icons/dados/orcamento-da-mobilidade.svg",
-    url: "/dados/loa",
+    title: "Paraciclos e Bicicletários",
+    src: "/icons/dados/bicicletarios.svg",
+    url: "#",
     description:
-      "Monitoramento do orçamento estadual conforme sua contribuição climática.",
+      "Mapeamento dos paraciclos e bicicletários disponíveis na cidade.",
     target: "",
+    comingSoon: true,
   },
   {
-    title: "Orçamento Municipal para o Clima",
+    title: "Orçamento para a Mobilidade",
     src: "/icons/dados/orcamento-da-mobilidade.svg",
-    url: "/dados/dom",
+    url: "#",
     description:
-      "Monitoramento do orçamento municipal conforme sua contribuição climática.",
+      "Monitoramento do orçamento público conforme sua contribuição para a mobilidade ativa.",
     target: "",
+    comingSoon: true,
   },
   {
-    title: "Chamados de Sinistros",
+    title: "Chamados de Sinistros com Vítima",
     src: "/icons/dados/chamados-de-sinistros.svg",
     url: "/dados/chamados-de-sinistros",
     description:
@@ -94,12 +96,21 @@ const FEATURED_PAGES = [
     target: "",
   },
   {
-    title: "Sinistros Fatais",
+    title: "Mortes no Trânsito",
     src: "/icons/dados/sinistros-fatais.svg",
     url: "/dados/sinistros-fatais",
     description:
       "Dados de mortalidade no trânsito extraídos do DATASUS para análise de segurança viária.",
     target: "",
+  },
+  {
+    title: "Memorial de Ciclistas Vítimas do Trânsito",
+    src: "/icons/dados/memorial.svg",
+    url: "#",
+    description:
+      "Espaço de memória e homenagem às pessoas ciclistas vítimas do trânsito.",
+    target: "",
+    comingSoon: true,
   },
   {
     title: "Atlas Cicloviário",

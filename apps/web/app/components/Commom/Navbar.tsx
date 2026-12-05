@@ -5,17 +5,19 @@ import { AmecicloLogo } from "./NavBar/AmecicloLogo";
 import { DataSubmenu } from "./NavBar/DataSubmenu";
 
 const dataSubPages = [
+  { name: "Publicações", url: "/dados/documentos" },
   { name: "Contagens", url: "/dados/contagens" },
-  { name: "Ideciclo", url: "/dados/ideciclo" },
-  { name: "Documentos", url: "/dados/documentos" },
   { name: "Perfil", url: "/dados/perfil" },
-  { name: "Execução Cicloviária", url: "/dados/execucaocicloviaria" },
-  { name: "LOA", url: "/dados/loa" },
-  { name: "DOM", url: "/dados/dom" },
-  { name: "SAMU", url: "/dados/chamados-de-sinistros" },
+  { name: "Ideciclo", url: "#", comingSoon: true },
+  { name: "Cicloviário", url: "/dados/execucaocicloviaria" },
+  { name: "Bicicletários", url: "#", comingSoon: true },
+  { name: "Orçamentário", url: "#", comingSoon: true },
+  { name: "Multas", url: "#", comingSoon: true },
+  { name: "Sinistros", url: "/dados/chamados-de-sinistros" },
   { name: "Vias Inseguras", url: "/dados/viasinseguras" },
-  { name: "Sinistros Fatais", url: "/dados/sinistros-fatais" },
-  { name: "Atlas Cicloviário", url: "/dados/ciclodados" },
+  { name: "Mortes", url: "/dados/sinistros-fatais" },
+  { name: "Memorial", url: "#", comingSoon: true },
+  { name: "Atlas", url: "/dados/ciclodados" },
 ];
 
 export const Navbar = ({ pages }: any) => {
@@ -256,8 +258,24 @@ function SmallMenu({ pages, closeMenu }: any) {
                         >
                           <div className="pl-4 pt-2 space-y-1">
                             {dataSubPages.map((subPage) => {
-                              const isSubActive = location.pathname === subPage.url || 
-                                location.pathname.startsWith(subPage.url + '/');
+                              const isSubActive = !subPage.comingSoon && (location.pathname === subPage.url || 
+                                location.pathname.startsWith(subPage.url + '/'));
+
+                              if (subPage.comingSoon) {
+                                return (
+                                  <div
+                                    key={subPage.name}
+                                    aria-disabled="true"
+                                    className="block px-3 py-2 rounded text-white/60 text-sm cursor-not-allowed select-none flex items-center gap-2"
+                                  >
+                                    {subPage.name}
+                                    <span className="text-[10px] font-semibold uppercase tracking-wide bg-white/10 rounded px-1.5 py-0.5">
+                                      Em breve
+                                    </span>
+                                  </div>
+                                );
+                              }
+
                               return (
                                 <Link
                                   key={subPage.name}
