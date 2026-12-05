@@ -9,10 +9,13 @@ import { sql } from "drizzle-orm";
 import type { Db } from "../index";
 import { attributeSql, coverageBufferSql, coverageBufferPiecesSql, originsSql, type ParkingQuery } from "./analysis";
 
-export type FeatureCollection = {
-  type: "FeatureCollection";
-  features: { type: "Feature"; id?: number; properties: Record<string, unknown>; geometry: unknown }[];
-};
+// Tipos JSON serializáveis (server functions exigem tipos concretos, sem `unknown`):
+// geometria em EPSG:4326 conforme RFC 7946, propriedades escalares do banco.
+export type JsonCoordinate = number | JsonCoordinate[];
+export type GeoJsonGeometry = { type: string; coordinates?: JsonCoordinate; geometries?: GeoJsonGeometry[] };
+export type FeatureProperties = Record<string, string | number | boolean | null | (string | number | boolean | null)[]>;
+export type GeoJsonFeature = { type: "Feature"; id?: number; properties: FeatureProperties; geometry: GeoJsonGeometry };
+export type FeatureCollection = { type: "FeatureCollection"; features: GeoJsonFeature[]; meta?: FeatureProperties };
 
 const empty: FeatureCollection = { type: "FeatureCollection", features: [] };
 const SIMPLIFY_DEGREES = 0.00002;
@@ -45,14 +48,18 @@ export async function getParkingMunicipalities(db: Db): Promise<MunicipalityInfo
     methodology_version: string | null;
     locations: number;
     neighborhoods: number;
-    bbox: { xmin: number; ymin: number; xmax: number; ymax: number } | null;
+    x_min: number | null;
+    y_min: number | null;
+    x_max: number | null;
+    y_max: number | null;
   }>(sql`
     SELECT m.id, m.name, m.uf, m.area_km2,
       to_char(run.source_as_of, 'YYYY-MM-DD') AS source_as_of,
       run.methodology_version,
       (SELECT count(*)::int FROM bicycle_parking p WHERE p.in_municipality AND p.run_id = run.id) AS locations,
       (SELECT count(*)::int FROM parking_neighborhood n WHERE n.municipality_id = m.id) AS neighborhoods,
-      ST_Envelope(m.geom) AS bbox
+      ST_XMin(m.geom)::float8 AS x_min, ST_YMin(m.geom)::float8 AS y_min,
+      ST_XMax(m.geom)::float8 AS x_max, ST_YMax(m.geom)::float8 AS y_max
     FROM parking_municipality m
     LEFT JOIN LATERAL (
       SELECT * FROM parking_sync_run r
@@ -69,7 +76,7 @@ export async function getParkingMunicipalities(db: Db): Promise<MunicipalityInfo
     methodologyVersion: r.methodology_version,
     locations: r.locations,
     neighborhoods: r.neighborhoods,
-    bbox: r.bbox ? [r.bbox.xmin, r.bbox.ymin, r.bbox.xmax, r.bbox.ymax] : null,
+    bbox: r.x_min === null || r.y_min === null || r.x_max === null || r.y_max === null ? null : [r.x_min, r.y_min, r.x_max, r.y_max],
   }));
 }
 
@@ -149,7 +156,7 @@ export async function getHexGridGeojson(db: Db, q: ParkingQuery, sideM: number =
         SELECT row_number() OVER (ORDER BY ST_X(ST_Centroid(ST_Transform(h.geom, 31985))), ST_Y(ST_Centroid(ST_Transform(h.geom, 31985)))) AS id,
                ST_Intersection(ST_Transform(h.geom, 31985), m.geom_m) AS geom_dentro
         FROM parking_municipality m,
-             ST_HexagonGrid(${sideM}, ST_Transform(ST_Expand(m.geom, 0.01), 31985)) h
+             ST_HexagonGrid(${sideM}::float8, ST_Transform(ST_Expand(m.geom, 0.01), 31985)) h
         WHERE m.id = ${q.municipalityId} AND ST_Intersects(ST_Transform(h.geom, 31985), m.geom_m)
       ),
       contagens AS MATERIALIZED (
@@ -175,10 +182,10 @@ export async function getCoverageGeojson(db: Db, q: ParkingQuery, radius: number
   const buffer = coverageBufferSql(q, radius);
   const [row] = (
     await db.execute<{ collection: FeatureCollection }>(sql`
-      WITH zona AS ${buffer}
+      WITH zona AS MATERIALIZED ${buffer}
       SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
         'type', 'Feature',
-        'properties', json_build_object('radiusM', ${radius}),
+        'properties', json_build_object('radiusM', ${radius}::int),
         'geometry', ST_AsGeoJSON(ST_Transform(ST_SimplifyPreserveTopology(zona.buffer, 1), 4326), 5)::json
       )), '[]'::json)) AS collection
       FROM zona`)
@@ -225,8 +232,8 @@ export async function getDestinationGeojson(db: Db, q: ParkingQuery, category: s
       FROM parking_destination d
       LEFT JOIN LATERAL (
         SELECT min(ST_Distance(d.geom_m, p.geom_m)) AS dist_m,
-               count(p.id) FILTER (WHERE ST_Distance(d.geom_m, p.geom_m) <= ${radius})::int AS n,
-               sum(p.capacity) FILTER (WHERE ST_Distance(d.geom_m, p.geom_m) <= ${radius})::int AS v
+               count(p.id) FILTER (WHERE ST_Distance(d.geom_m, p.geom_m) <= ${radius}::float8)::int AS n,
+               sum(p.capacity) FILTER (WHERE ST_Distance(d.geom_m, p.geom_m) <= ${radius}::float8)::int AS v
         FROM bicycle_parking p
         WHERE ${candidates} AND ST_DWithin(d.point_m, p.point_m, 700)
       ) near ON TRUE
@@ -323,7 +330,7 @@ export async function getParkingExportRows(db: Db, q: ParkingQuery): Promise<Par
 }
 
 /** O inventário com a geometria original em EPSG:4326 (RFC 7946). */
-export async function getParkingExportGeojson(db: Db, q: ParkingQuery, meta: Record<string, unknown>): Promise<FeatureCollection & { meta: Record<string, unknown> }> {
+export async function getParkingExportGeojson(db: Db, q: ParkingQuery, meta: FeatureProperties): Promise<FeatureCollection> {
   const rows = await getParkingExportRows(db, q);
   const collection = await getParkingGeojsonOriginal(db, q);
   return { ...collection, meta: { ...meta, featureCount: rows.length } };

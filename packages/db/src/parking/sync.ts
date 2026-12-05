@@ -16,7 +16,7 @@ import { eq, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 
 import type { Db } from "../index";
-import { bicycleParking, parkingDestination, parkingDestinationEntrance, parkingMunicipality, parkingNeighborhood, parkingStreetClip, parkingStreetSegment, parkingSyncRun } from "../schema";
+import { bicycleParking, parkingDestination, parkingMunicipality, parkingNeighborhood, parkingStreetSegment, parkingSyncRun } from "../schema";
 import { EXTRACTION_BUFFER_M, METHODOLOGY_VERSION } from "./dictionary";
 import type { ParkingSnapshot } from "./snapshot";
 import type { DraftGeometry, EntranceDraft, ParkingDraft, Rejection, StreetDraft } from "./transform";

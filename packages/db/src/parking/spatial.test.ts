@@ -4,7 +4,7 @@ import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { at, atPoint, openSpatialDb, spatialDbAvailable, type SpatialDb } from "./test-db";
 import { syncParking } from "./sync";
 import type { ParkingSnapshot } from "./snapshot";
-import type { AreaDraft, DestinationDraft, DraftGeometry, ParkingDraft, PolygonParts, StreetDraft } from "./transform";
+import type { AreaDraft, DestinationDraft, ParkingDraft, PolygonParts, StreetDraft } from "./transform";
 import { toDestinationDraft, toParkingDraft, toStreetDraft } from "./transform";
 import type { RawNode, RawWay } from "./osm";
 import { getAlternatives, getCoverage, getCyclingStats, getDestinationMatrix, getInventoryPage, getKnnCurve, getNeighborhoodStats, getParkingDetail, getParkingSummary } from "./analysis";

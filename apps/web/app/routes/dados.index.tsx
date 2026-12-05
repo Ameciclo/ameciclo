@@ -110,6 +110,15 @@ const FEATURED_PAGES = [
     target: "",
     isNew: true,
   },
+  {
+    title: "Paraciclos e Bicicletários",
+    src: "/icons/dados/mapa.svg",
+    url: "/dados/estacionamento-de-bicicletas",
+    description:
+      "Onde estão os estacionamentos de bicicletas mapeados na cidade, suas vagas e sua relação com destinos e ciclovias.",
+    target: "",
+    isNew: true,
+  },
 ];
 
 function Dados() {

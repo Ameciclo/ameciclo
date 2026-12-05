@@ -12,7 +12,7 @@
 
 import { CAPACITY_BUCKETS } from "./dictionary";
 import type { AccessClass, DestinationCategoryKey } from "./dictionary";
-import type { GeoPoint, RawNode, RawRelation, RawWay, Ring } from "./osm";
+import type { RawNode, RawRelation, RawWay, Ring } from "./osm";
 import { assembleRings } from "./osm";
 
 export type PolygonParts = {
