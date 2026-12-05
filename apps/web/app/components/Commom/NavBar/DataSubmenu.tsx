@@ -10,26 +10,20 @@ type DataSubPage = {
   comingSoon?: boolean;
 };
 
-// Itens "em breve" permanecem não clicáveis até as páginas existirem.
-// Rotas futuras já definidas:
-//   Ideciclo     -> /dados/ideciclo
-//   Bicicletários -> /dados/bicicletarios (a definir)
-//   Orçamentário -> /dados/orcamento-mobilidade (em criação)
-//   Multas       -> /dados/multas (a definir)
-//   Memorial     -> /dados/memorial (em criação em outra branch)
+// Itens "em breve" ficam comentados: incluir no array somente quando a página entrar.
+//   { name: "Ideciclo", url: "/dados/ideciclo", icon: "/icons/dados/ideciclo.svg", comingSoon: true },
+//   { name: "Bicicletários", url: "/dados/bicicletarios", icon: "/icons/dados/bicicletarios.svg", comingSoon: true },
+//   { name: "Orçamentário", url: "/dados/orcamento-mobilidade", icon: "/icons/dados/orcamento-da-mobilidade.svg", comingSoon: true },
+//   { name: "Multas", url: "/dados/multas", icon: "/icons/dados/multas.svg", comingSoon: true },
+//   { name: "Memorial", url: "/dados/memorial", icon: "/icons/dados/memorial.svg", comingSoon: true },
 const dataSubPages: DataSubPage[] = [
   { name: "Publicações", url: "/dados/documentos", icon: "/icons/dados/relatorio.svg" },
   { name: "Contagens", url: "/dados/contagens", icon: "/icons/dados/contagem.svg" },
   { name: "Perfil", url: "/dados/perfil", icon: "/icons/dados/perfil.svg" },
-  { name: "Ideciclo", url: "/dados/ideciclo", icon: "/icons/dados/ideciclo.svg", comingSoon: true },
   { name: "Cicloviário", url: "/dados/execucaocicloviaria", icon: "/icons/dados/cicloviario.svg" },
-  { name: "Bicicletários", url: "#", icon: "/icons/dados/bicicletarios.svg", comingSoon: true },
-  { name: "Orçamentário", url: "#", icon: "/icons/dados/orcamento-da-mobilidade.svg", comingSoon: true },
-  { name: "Multas", url: "#", icon: "/icons/dados/multas.svg", comingSoon: true },
   { name: "Sinistros", url: "/dados/chamados-de-sinistros", icon: "/icons/dados/chamados-de-sinistros.svg" },
   { name: "Vias Inseguras", url: "/dados/viasinseguras", icon: "/icons/dados/vias-inseguras.svg" },
   { name: "Mortes", url: "/dados/sinistros-fatais", icon: "/icons/dados/sinistros-fatais.svg" },
-  { name: "Memorial", url: "#", icon: "/icons/dados/memorial.svg", comingSoon: true },
   { name: "Atlas", url: "/dados/ciclodados", icon: "/icons/dados/atlas-cicloviario.svg" },
 ];
 

@@ -4,25 +4,20 @@ import { motion, AnimatePresence } from "framer-motion";
 import { AmecicloLogo } from "./NavBar/AmecicloLogo";
 import { DataSubmenu } from "./NavBar/DataSubmenu";
 
-// Itens "em breve" permanecem não clicáveis até as páginas existirem.
-// Rotas futuras já definidas:
-//   Ideciclo      -> /dados/ideciclo
-//   Bicicletários -> /dados/bicicletarios (a definir)
-//   Orçamento     -> /dados/orcamento-mobilidade (em criação)
-//   Memorial      -> /dados/memorial (em criação em outra branch)
+// Itens "em breve" ficam comentados: incluir no array somente quando a página entrar.
+//   { name: "Ideciclo", url: "/dados/ideciclo", comingSoon: true },
+//   { name: "Bicicletários", url: "/dados/bicicletarios", comingSoon: true },
+//   { name: "Orçamentário", url: "/dados/orcamento-mobilidade", comingSoon: true },
+//   { name: "Multas", url: "/dados/multas", comingSoon: true },
+//   { name: "Memorial", url: "/dados/memorial", comingSoon: true },
 const dataSubPages = [
   { name: "Publicações", url: "/dados/documentos" },
   { name: "Contagens", url: "/dados/contagens" },
   { name: "Perfil", url: "/dados/perfil" },
-  { name: "Ideciclo", url: "#", comingSoon: true },
   { name: "Cicloviário", url: "/dados/execucaocicloviaria" },
-  { name: "Bicicletários", url: "#", comingSoon: true },
-  { name: "Orçamentário", url: "#", comingSoon: true },
-  { name: "Multas", url: "#", comingSoon: true },
   { name: "Sinistros", url: "/dados/chamados-de-sinistros" },
   { name: "Vias Inseguras", url: "/dados/viasinseguras" },
   { name: "Mortes", url: "/dados/sinistros-fatais" },
-  { name: "Memorial", url: "#", comingSoon: true },
   { name: "Atlas", url: "/dados/ciclodados" },
 ];
 
