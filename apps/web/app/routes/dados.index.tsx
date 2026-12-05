@@ -33,7 +33,7 @@ const FEATURED_PAGES = [
     src: "/icons/dados/relatorio.svg",
     url: "/dados/documentos",
     description:
-      "Nossos estudos, pesquisas e livros que participamos ou que fizeramos sobre nós.",
+      "Estudos, pesquisas, livros e outras publicações produzidas pela Ameciclo, em parceria ou sobre nossa atuação.",
     target: "",
   },
   {
@@ -41,21 +41,23 @@ const FEATURED_PAGES = [
     src: "/icons/dados/contagem.svg",
     url: "/dados/contagens",
     description:
-      "Contagens das viagens de bicicleta e suas caracteristicas observáveis",
+      "Dados sobre o fluxo de bicicletas nas ruas e as características observáveis de quem pedala.",
     target: "",
   },
   {
     title: "Pesquisa Perfil",
     src: "/icons/dados/perfil.svg",
     url: "/dados/perfil",
-    description: "Dados socio-economicos dos ciclistas e suas percepções",
+    description:
+      "Conheça quem pedala, suas condições socioeconômicas, hábitos, motivações, dificuldades e percepções sobre a cidade.",
     target: "",
   },
   {
     title: "Índice de Desenvolvimento Cicloviário",
     src: "/icons/dados/ideciclo.svg",
     url: "#",
-    description: "Índice que mede a malha e qualidade da estrutura cicloviaria",
+    description:
+      "Avaliação da infraestrutura cicloviária a partir de indicadores de qualidade, conectividade e desenvolvimento da rede.",
     target: "",
     comingSoon: true,
   },
@@ -64,7 +66,7 @@ const FEATURED_PAGES = [
     src: "/icons/dados/cicloviario.svg",
     url: "/dados/execucaocicloviaria",
     description:
-      "Monitoramento das estruturas cicloviárias projetadas e executadas conforme PDC.",
+      "Acompanhamento da implantação da malha cicloviária e do cumprimento das metas do Plano Diretor Cicloviário.",
     target: "",
   },
   {
@@ -72,7 +74,7 @@ const FEATURED_PAGES = [
     src: "/icons/dados/bicicletarios.svg",
     url: "#",
     description:
-      "Mapeamento dos paraciclos e bicicletários disponíveis na cidade.",
+      "Mapeamento e análise da distribuição, disponibilidade e cobertura dos espaços destinados ao estacionamento de bicicletas.",
     target: "",
     comingSoon: true,
   },
@@ -81,7 +83,7 @@ const FEATURED_PAGES = [
     src: "/icons/dados/orcamento-da-mobilidade.svg",
     url: "#",
     description:
-      "Monitoramento do orçamento público conforme sua contribuição para a mobilidade ativa.",
+      "Acompanhamento do planejamento e da execução dos recursos públicos destinados à mobilidade ativa e sustentável.",
     target: "",
     comingSoon: true,
   },
@@ -90,7 +92,7 @@ const FEATURED_PAGES = [
     src: "/icons/dados/chamados-de-sinistros.svg",
     url: "/dados/chamados-de-sinistros",
     description:
-      "Detalhamento dos dados de chamados de sinistros pela SAMU.",
+      "Análise dos atendimentos do SAMU relacionados a sinistros de trânsito, sua distribuição territorial e evolução histórica.",
     target: "",
   },
   {
@@ -98,7 +100,7 @@ const FEATURED_PAGES = [
     src: "/icons/dados/vias-inseguras.svg",
     url: "/dados/viasinseguras",
     description:
-      "Ranking das vias com maior concentração de sinistros de trânsito no Recife baseado nos dados do SAMU.",
+      "Identificação das vias com maior concentração de sinistros de trânsito, a partir dos registros de atendimento do SAMU.",
     target: "",
   },
   {
@@ -106,7 +108,7 @@ const FEATURED_PAGES = [
     src: "/icons/dados/sinistros-fatais.svg",
     url: "/dados/sinistros-fatais",
     description:
-      "Dados de mortalidade no trânsito extraídos do DATASUS para análise de segurança viária.",
+      "Análise da mortalidade no trânsito, sua evolução histórica, distribuição territorial e perfil das vítimas, com dados do DATASUS.",
     target: "",
   },
   {
@@ -114,7 +116,7 @@ const FEATURED_PAGES = [
     src: "/icons/dados/memorial.svg",
     url: "#",
     description:
-      "Espaço de memória e homenagem às pessoas ciclistas vítimas do trânsito.",
+      "Preservação da memória e das histórias das pessoas ciclistas que perderam suas vidas no trânsito, dando visibilidade à violência viária.",
     target: "",
     comingSoon: true,
   },
@@ -123,7 +125,7 @@ const FEATURED_PAGES = [
     src: "/icons/dados/atlas-cicloviario.svg",
     url: "/dados/ciclodados",
     description:
-      "Plataforma integrada de dados sobre mobilidade urbana e infraestrutura cicloviária",
+      "Mapas, dados e indicadores geográficos para conhecer e compreender a mobilidade por bicicleta e a infraestrutura cicloviária.",
     target: "",
     isNew: true,
   },
