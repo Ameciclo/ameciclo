@@ -121,6 +121,9 @@ export type ParkingSummary = {
   freeAccessSpaces: number | null;
   capacityCompleteness: number | null;
   capacityAverage: number | null;
+  /** Mediana da distância ao vizinho mais próximo (rotulada como mediana). */
+  medianFirstNeighborM: number | null;
+  averageFirstNeighborM: number | null;
   byAccessClass: { key: string; n: number; spaces: number | null }[];
   byParkingType: { key: string | null; n: number }[];
   byCovered: { key: string | null; n: number }[];
@@ -187,7 +190,7 @@ export async function getParkingSummary(db: Db, q: ParkingQuery): Promise<Parkin
       count(*)::int AS n
     FROM bicycle_parking p WHERE ${where} GROUP BY key`);
 
-  return {
+  const summary: ParkingSummary = {
     total: totals?.total ?? 0,
     knownSpaces: totals?.known_spaces ?? null,
     withCapacity: totals?.with_capacity ?? 0,
@@ -205,7 +208,16 @@ export async function getParkingSummary(db: Db, q: ParkingQuery): Promise<Parkin
         ? (totals.top10_spaces / totals.known_spaces) * 100
         : null,
     geography: { point: totals?.point ?? 0, line: totals?.line ?? 0, polygon: totals?.polygon ?? 0 },
+    medianFirstNeighborM: null,
+    averageFirstNeighborM: null,
   };
+
+  // Cartão do panorama: mediana/média ao vizinho mais próximo (rotulada).
+  const knn = await getKnnCurve(db, q, 1);
+  const first = knn.curve.find((c) => c.j === 1);
+  summary.medianFirstNeighborM = first?.medianM ?? null;
+  summary.averageFirstNeighborM = first?.averageM ?? null;
+  return summary;
 }
 
 // ---------------------------------------------------------------------------
@@ -364,16 +376,29 @@ export type CoverageStats = {
 export const coverageBufferSql = (q: ParkingQuery, radius: number, alias = "p") =>
   sql`(SELECT ST_UnaryUnion(ST_Collect(ST_Buffer(p.geom_m, ${radius}))) AS buffer FROM bicycle_parking p WHERE ${candidatesSql(q, alias)})`;
 
+/**
+ * A mesma zona de cobertura, subdividida em peças pequenas: interseções de
+ * malha com um multipolígono gigante custam segundos por via; com peças
+ * pequenas e pré-filtro de caixa, a cobertura viária fica interativa
+ * (PRD §10: agregação no servidor). O cálculo não muda — só a forma de
+ * organizar a mesma geometria.
+ */
+export const coverageBufferPiecesSql = (q: ParkingQuery, radius: number, alias = "p") =>
+  sql`(SELECT (ST_Dump(ST_Subdivide(ST_UnaryUnion(ST_Collect(ST_Buffer(p.geom_m, ${radius}))), 256))).geom AS geom FROM bicycle_parking p WHERE ${candidatesSql(q, alias)})`;
+
 export async function getCoverage(db: Db, q: ParkingQuery, radius: number = DEFAULT_RADIUS.coverage): Promise<CoverageStats> {
   const buffer = coverageBufferSql(q, radius);
+  const pieces = coverageBufferPiecesSql(q, radius);
   const [row] = (
     await db.execute<{ coberto_m: number; malha_m: number; area_pct: number | null }>(sql`
       WITH zona AS MATERIALIZED ${buffer},
+      pecas AS MATERIALIZED ${pieces},
       malha AS MATERIALIZED (SELECT coalesce(sum(length_m), 0) AS total FROM parking_street_clip WHERE neighborhood_id IS NULL)
       SELECT
-        (SELECT coalesce(sum(ST_Length(ST_Intersection(c.geom_m, (SELECT buffer FROM zona)))), 0)
+        (SELECT coalesce(sum(ST_Length(ST_Intersection(c.geom_m, pecas.geom))), 0)
          FROM parking_street_clip c
-         WHERE c.neighborhood_id IS NULL AND c.geom_m && (SELECT buffer FROM zona)) AS coberto_m,
+         JOIN pecas ON c.geom_m && pecas.geom AND ST_Intersects(c.geom_m, pecas.geom)
+         WHERE c.neighborhood_id IS NULL) AS coberto_m,
         (SELECT total FROM malha) AS malha_m,
         (SELECT (100.0 * ST_Area(ST_Intersection(m.geom_m, (SELECT buffer FROM zona))) / ST_Area(m.geom_m))::float8
          FROM parking_municipality m WHERE m.id = ${q.municipalityId}) AS area_pct`)
@@ -416,7 +441,7 @@ export async function getNeighborhoodStats(db: Db, q: ParkingQuery, radius: numb
   // atributo; a cobertura viária usa o cenário de oferta nos buffers. O denominador
   // municipal das participações não recebe o filtro de bairro.
   const attrs = attributeSql(q, "p");
-  const buffer = coverageBufferSql(q, radius);
+  const buffer = coverageBufferPiecesSql(q, radius);
   const result = await db.execute<{
     id: number;
     name: string;
@@ -433,15 +458,16 @@ export async function getNeighborhoodStats(db: Db, q: ParkingQuery, radius: numb
       SELECT count(*)::int AS locations, sum(p.capacity)::int AS spaces
       FROM bicycle_parking p WHERE p.in_municipality AND ${attrs}
     ),
-    zona AS MATERIALIZED ${buffer}
+    pecas AS MATERIALIZED ${buffer}
     SELECT n.id, n.name, n.area_km2,
       coalesce((SELECT sum(c.length_m) / 1000 FROM parking_street_clip c WHERE c.neighborhood_id = n.id), 0) AS street_km,
       count(p.id)::int AS locations,
       coalesce(sum(p.capacity), 0)::int AS known_spaces,
       count(p.capacity)::int AS with_capacity,
-      coalesce((SELECT sum(ST_Length(ST_Intersection(c.geom_m, (SELECT buffer FROM zona))))
+      coalesce((SELECT sum(ST_Length(ST_Intersection(c.geom_m, pecas.geom)))
                 FROM parking_street_clip c
-                WHERE c.neighborhood_id = n.id AND c.geom_m && (SELECT buffer FROM zona)), 0) AS covered_m,
+                JOIN pecas ON c.geom_m && pecas.geom AND ST_Intersects(c.geom_m, pecas.geom)
+                WHERE c.neighborhood_id = n.id), 0) AS covered_m,
       (SELECT locations FROM mun) AS mun_locations,
       (SELECT spaces FROM mun) AS mun_spaces
     FROM parking_neighborhood n
@@ -781,9 +807,9 @@ export async function getCyclingStats(db: Db, q: ParkingQuery, classFilter: Cycl
   const [inBuffers] = (
     await db.execute<{ km: number }>(sql`
       ${network},
-      zona AS MATERIALIZED ${coverageBufferSql(q, DEFAULT_RADIUS.cycling)}
-      SELECT coalesce(sum(ST_Length(ST_Intersection(rede.geom_m, zona.buffer))), 0) / 1000 AS km
-      FROM rede, zona WHERE rede.geom_m && zona.buffer`)
+      pecas AS MATERIALIZED ${coverageBufferPiecesSql(q, DEFAULT_RADIUS.cycling)}
+      SELECT coalesce(sum(ST_Length(ST_Intersection(rede.geom_m, pecas.geom))), 0) / 1000 AS km
+      FROM rede JOIN pecas ON rede.geom_m && pecas.geom AND ST_Intersects(rede.geom_m, pecas.geom)`)
   ).rows;
 
   const locations = proximity?.locations ?? 0;

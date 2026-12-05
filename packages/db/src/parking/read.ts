@@ -7,7 +7,7 @@
 import { sql } from "drizzle-orm";
 
 import type { Db } from "../index";
-import { attributeSql, coverageBufferSql, originsSql, type ParkingQuery } from "./analysis";
+import { attributeSql, coverageBufferSql, coverageBufferPiecesSql, originsSql, type ParkingQuery } from "./analysis";
 
 export type FeatureCollection = {
   type: "FeatureCollection";
@@ -148,8 +148,8 @@ export async function getHexGridGeojson(db: Db, q: ParkingQuery, sideM: number =
       WITH grade AS MATERIALIZED (
         SELECT row_number() OVER (ORDER BY ST_X(ST_Centroid(ST_Transform(h.geom, 31985))), ST_Y(ST_Centroid(ST_Transform(h.geom, 31985)))) AS id,
                ST_Intersection(ST_Transform(h.geom, 31985), m.geom_m) AS geom_dentro
-        FROM ST_HexagonGrid(${sideM}, ST_Transform(ST_Expand(m.geom, 0.01), 31985)) h,
-             parking_municipality m
+        FROM parking_municipality m,
+             ST_HexagonGrid(${sideM}, ST_Transform(ST_Expand(m.geom, 0.01), 31985)) h
         WHERE m.id = ${q.municipalityId} AND ST_Intersects(ST_Transform(h.geom, 31985), m.geom_m)
       ),
       contagens AS MATERIALIZED (
@@ -192,18 +192,17 @@ export async function getCoverageGeojson(db: Db, q: ParkingQuery, radius: number
  * exibição; a cobertura em si já foi calculada nos indicadores.
  */
 export async function getStreetsCoverageGeojson(db: Db, q: ParkingQuery, radius: number): Promise<FeatureCollection> {
-  const buffer = coverageBufferSql(q, radius);
+  const pieces = coverageBufferPiecesSql(q, radius);
   const [row] = (
     await db.execute<{ collection: FeatureCollection }>(sql`
-      WITH zona AS MATERIALIZED ${buffer}
+      WITH pecas AS MATERIALIZED ${pieces}
       SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
         'type', 'Feature', 'id', c.id,
-        'properties', json_build_object('covered', ST_Intersects(c.geom_m, zona.buffer), 'class', s.highway_class),
+        'properties', json_build_object('covered', EXISTS (SELECT 1 FROM pecas pe WHERE pe.geom && c.geom_m AND ST_Intersects(c.geom_m, pe.geom)), 'class', s.highway_class),
         'geometry', ST_AsGeoJSON(ST_Transform(ST_SimplifyPreserveTopology(c.geom_m, ${SIMPLIFY_DEGREES * 10}), 4326), 5)::json
       )), '[]'::json)) AS collection
       FROM parking_street_clip c
       JOIN parking_street_segment s ON s.id = c.street_id
-      CROSS JOIN zona
       WHERE c.neighborhood_id IS NULL`)
   ).rows;
   return row?.collection ?? empty;
