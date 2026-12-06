@@ -17,7 +17,9 @@
       "binding": "HYPERDRIVE",
       "id": "eed191a13be64878a7963d325b53c565",
       // Used only by `vite dev`; the docker-compose Postgres.
-      "localConnectionString": "postgres://ameciclo:ameciclo@localhost:5433/ameciclo",
+      // LOCAL/TEMPORÁRIO: nesta máquina o Postgres dev da Ameciclo está na 5434
+      // (a 5433 está ocupada por outro projeto). Não commitar esta alteração.
+      "localConnectionString": "postgres://ameciclo:ameciclo@localhost:5434/ameciclo",
     },
   ],
   "assets": {

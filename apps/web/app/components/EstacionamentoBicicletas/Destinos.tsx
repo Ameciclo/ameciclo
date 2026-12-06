@@ -27,6 +27,8 @@ export function Destinos({ search, municipality }: Props) {
   const raio = search.raioDestinos ?? 50;
   const categoria = search.categoria ?? "escolas";
   const scenario = search.cen ?? "qualquer";
+  const ordemLista = search.destinosOrdem ?? "distancia";
+  const filtroLista = search.destinosFiltro ?? "todos";
 
   const { data } = useSuspenseQuery(
     destinosQueryOptions({
@@ -36,7 +38,8 @@ export function Destinos({ search, municipality }: Props) {
       raio,
       categoria,
       pagina: search.pagina ?? 1,
-      ordem: "distancia",
+      ordem: ordemLista,
+      filtro: filtroLista,
     }),
   );
   const { matrix, list, category } = data;
@@ -148,7 +151,37 @@ export function Destinos({ search, municipality }: Props) {
 
       <Section
         title={`Destinos: ${DESTINATION_CATEGORIES.find((c) => c.key === category)?.label ?? category}`}
-        description={`Mais distantes primeiro — destinos sem estacionamento mapeado no raio de ${meters(raio)} no topo. Não é um ranking de prioridade de investimento. Clique num destino para vê-lo no OpenStreetMap.`}
+        description={`Ordenação e filtro aplicam-se à lista; trocar de página mantém os dois. Não é um ranking de prioridade de investimento. Clique num destino para vê-lo no OpenStreetMap.`}
+        aside={
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <label className="flex items-center gap-2 text-gray-700">
+              Ordenar por:
+              <select
+                value={ordemLista}
+                onChange={(event) => update({ destinosOrdem: event.target.value as "distancia" | "distancia_asc" | "nome" })}
+                className="rounded-md border border-gray-200 bg-white px-2 py-1.5"
+                aria-label="Ordenação da lista de destinos"
+              >
+                <option value="distancia">Mais distantes primeiro</option>
+                <option value="distancia_asc">Mais próximos primeiro</option>
+                <option value="nome">Nome</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-gray-700">
+              Mostrar:
+              <select
+                value={filtroLista}
+                onChange={(event) => update({ destinosFiltro: event.target.value as "todos" | "com" | "sem" })}
+                className="rounded-md border border-gray-200 bg-white px-2 py-1.5"
+                aria-label="Filtro por estacionamento no raio"
+              >
+                <option value="todos">Todos</option>
+                <option value="com">Com estacionamento no raio de {meters(raio)}</option>
+                <option value="sem">Sem estacionamento no raio de {meters(raio)}</option>
+              </select>
+            </label>
+          </div>
+        }
       >
         {list.rows.length === 0 ? (
           <Indisponivel title="Nenhum destino mapeado nesta categoria" text="Sem registros no OpenStreetMap para o território e filtros atuais; a cobertura fica indisponível, não zero." />

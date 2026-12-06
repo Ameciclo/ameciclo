@@ -56,6 +56,13 @@ export type EstacionamentoSearch = {
   ordem?: "bairro" | "capacidade" | "nome";
   /** Tema de cor dos pontos no mapa. */
   temaPontos?: "acesso" | "tipo" | "capacidade";
+  /** Ordenação da tabela de bairros (coluna + direção). */
+  ordemBairros?: string;
+  dirBairros?: "asc" | "desc";
+  /** Ordenação da lista de destinos. */
+  destinosOrdem?: "distancia" | "distancia_asc" | "nome";
+  /** Filtro da lista de destinos por oferta no raio. */
+  destinosFiltro?: "todos" | "com" | "sem";
   /** Camadas ligadas no mapa. */
   bairrosCamada?: boolean;
   coberturaCamada?: boolean;
@@ -84,6 +91,10 @@ export const EstacionamentoSearchSchema = z.object({
   busca: z.string().max(80).optional().catch(undefined),
   ordem: z.enum(["bairro", "capacidade", "nome"]).optional().catch(undefined),
   temaPontos: z.enum(["acesso", "tipo", "capacidade"]).optional().catch(undefined),
+  ordemBairros: z.string().max(30).optional().catch(undefined),
+  dirBairros: z.enum(["asc", "desc"]).optional().catch(undefined),
+  destinosOrdem: z.enum(["distancia", "distancia_asc", "nome"]).optional().catch(undefined),
+  destinosFiltro: z.enum(["todos", "com", "sem"]).optional().catch(undefined),
   bairrosCamada: z.boolean().optional().catch(undefined),
   coberturaCamada: z.boolean().optional().catch(undefined),
   ruasCamada: z.boolean().optional().catch(undefined),
@@ -226,7 +237,8 @@ const DestinosInput = z.object({
   raio: z.number().int().min(25).max(1000).default(DEFAULT_RADIUS.destination),
   categoria: z.string().default("escolas"),
   pagina: z.number().int().min(1).max(500).default(1),
-  ordem: z.enum(["distancia", "nome"]).default("distancia"),
+  ordem: z.enum(["distancia", "distancia_asc", "nome"]).default("distancia"),
+  filtro: z.enum(["todos", "com", "sem"]).default("todos"),
 });
 
 const fetchEstacionamentoDestinos = createServerFn()
@@ -239,7 +251,7 @@ const fetchEstacionamentoDestinos = createServerFn()
     return withDb(async (db) => {
       const [matrix, list] = await Promise.all([
         getDestinationMatrix(db, q, DESTINATION_RADII_M),
-        getDestinationList(db, q, category, data.raio, { page: data.pagina, pageSize: 25, sort: data.ordem }),
+        getDestinationList(db, q, category, data.raio, { page: data.pagina, pageSize: 25, sort: data.ordem, within: data.filtro }),
       ]);
       return { matrix, list, category };
     });

@@ -5,7 +5,9 @@
 // cobertura da malha — tudo com numerador e denominador visíveis.
 
 import { useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { territoriosQueryOptions, RADII_LIST } from "~/queries/dados.estacionamento-bicicletas";
@@ -35,6 +37,46 @@ export function Territorios({ search, municipality }: Props) {
   const update = (patch: Partial<EstacionamentoSearch>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), resetScroll: false });
 
+  // Ordenação da tabela de bairros: coluna e direção viajam na URL (PRD §2.5 —
+  // "tabela ordenável"; valores nulos ficam sempre no fim).
+  const HOOD_COLUMNS = [
+    { key: "name", label: "Bairro", align: "left" },
+    { key: "areaKm2", label: "Área (km²)", align: "right" },
+    { key: "streetKm", label: "Ruas (km)", align: "right" },
+    { key: "locations", label: "Locais", align: "right" },
+    { key: "knownSpaces", label: "Vagas conhecidas", align: "right" },
+    { key: "densityPerKm2", label: "Locais/km²", align: "right" },
+    { key: "perStreetKm", label: "Locais/km de rua", align: "right" },
+    { key: "shareLocationsPct", label: "Participação nos locais", align: "right" },
+    { key: "coveredStreetPct", label: "Ruas cobertas", align: "right" },
+  ] as const;
+  type HoodSortKey = (typeof HOOD_COLUMNS)[number]["key"];
+  const sortKey = (HOOD_COLUMNS.find((c) => c.key === search.ordemBairros)?.key ?? "locations") as HoodSortKey;
+  const sortDir = search.dirBairros ?? "desc";
+  const sortedHoods = useMemo(() => {
+    const value = (hood: (typeof hoods)[number]) => hood[sortKey] as number | string | null;
+    return [...hoods].sort((a, b) => {
+      const va = value(a);
+      const vb = value(b);
+      if (typeof va === "string" || typeof vb === "string") {
+        return String(va).localeCompare(String(vb), "pt-BR") * (sortDir === "asc" ? 1 : -1);
+      }
+      const na = va === null || va === undefined;
+      const nb = vb === null || vb === undefined;
+      if (na && nb) return 0;
+      if (na) return 1;
+      if (nb) return -1;
+      return ((va as number) - (vb as number)) * (sortDir === "asc" ? 1 : -1);
+    });
+  }, [hoods, sortKey, sortDir]);
+  const toggleSort = (key: HoodSortKey) => {
+    if (sortKey === key) {
+      update({ dirBairros: sortDir === "asc" ? "desc" : "asc" });
+    } else {
+      update({ ordemBairros: key, dirBairros: key === "name" ? "asc" : "desc" });
+    }
+  };
+
   return (
     <div className="space-y-10">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -59,19 +101,38 @@ export function Territorios({ search, municipality }: Props) {
             <table className="w-full min-w-[820px] text-sm">
               <thead>
                 <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500">
-                  <th className="sticky left-0 bg-white px-4 py-3">Bairro</th>
-                  <th className="px-3 py-3 text-right">Área (km²)</th>
-                  <th className="px-3 py-3 text-right">Ruas (km)</th>
-                  <th className="px-3 py-3 text-right">Locais</th>
-                  <th className="px-3 py-3 text-right">Vagas conhecidas</th>
-                  <th className="px-3 py-3 text-right">Locais/km²</th>
-                  <th className="px-3 py-3 text-right">Locais/km de rua</th>
-                  <th className="px-3 py-3 text-right">Participação nos locais</th>
-                  <th className="px-3 py-3 text-right">Ruas cobertas</th>
+                  {HOOD_COLUMNS.map((column) => {
+                    const active = sortKey === column.key;
+                    return (
+                      <th
+                        key={column.key}
+                        scope="col"
+                        aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                        className={`sticky ${column.align === "right" ? "text-right" : ""} ${column.key === "name" ? "left-0 bg-white" : ""} px-3 py-3 first:px-4`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(column.key)}
+                          className={`inline-flex items-center gap-1 hover:text-gray-900 ${column.align === "right" ? "flex-row-reverse" : ""}`}
+                        >
+                          {column.label}
+                          {active ? (
+                            sortDir === "asc" ? (
+                              <ArrowUp className="size-3" aria-hidden />
+                            ) : (
+                              <ArrowDown className="size-3" aria-hidden />
+                            )
+                          ) : (
+                            <ChevronsUpDown className="size-3 opacity-40" aria-hidden />
+                          )}
+                        </button>
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
-                {hoods.map((hood) => (
+                {sortedHoods.map((hood) => (
                   <tr
                     key={hood.id}
                     className={`cursor-pointer border-b border-gray-100 last:border-0 hover:bg-gray-50 ${search.bairro === hood.id ? "bg-ameciclo/5" : ""}`}
@@ -94,7 +155,7 @@ export function Territorios({ search, municipality }: Props) {
         )}
         {totalLocations > 0 && (
           <p className="mt-2 text-xs text-gray-500">
-            {n(totalLocations)} locais nos bairros mapeados sob os filtros atuais. Clique num bairro para restringir o território; clique de novo para voltar ao município.
+            {n(totalLocations)} locais nos bairros mapeados sob os filtros atuais. Clique no título de uma coluna para ordenar; clique num bairro para restringir o território, e de novo para voltar ao município.
           </p>
         )}
       </Section>

@@ -629,25 +629,36 @@ export type DestinationListRow = {
   spacesWithinRadius: number | null;
 };
 
-/** Destinos de uma categoria, paginados: com estacionamento no raio ou mais distantes. */
+/** Destinos de uma categoria, paginados: ordenáveis e filtráveis por oferta no raio. */
 export async function getDestinationList(
   db: Db,
   q: ParkingQuery,
   category: string,
   radius: number = DEFAULT_RADIUS.destination,
-  options: { page?: number; pageSize?: number; sort?: "distancia" | "nome" } = {},
+  options: { page?: number; pageSize?: number; sort?: "distancia" | "distancia_asc" | "nome"; within?: "todos" | "com" | "sem" } = {},
 ): Promise<{ rows: DestinationListRow[]; total: number }> {
   const page = Math.max(1, options.page ?? 1);
   const pageSize = Math.min(200, Math.max(10, options.pageSize ?? 50));
   const orderBy =
     options.sort === "nome"
       ? sql`d.name NULLS LAST, por_destino.nearest_m ASC NULLS LAST`
-      : sql`por_destino.nearest_m DESC NULLS FIRST, d.name NULLS LAST`;
+      : options.sort === "distancia_asc"
+        ? sql`por_destino.nearest_m ASC NULLS LAST, d.name NULLS LAST`
+        : sql`por_destino.nearest_m DESC NULLS FIRST, d.name NULLS LAST`;
+  // “Sem estacionamento no raio” é ausência de registro mapeado dentro do raio —
+  // distância maior que o raio conta como sem, não como desconhecido (PRD §6.8).
+  const withinCondition =
+    options.within === "com"
+      ? sql`AND por_destino.${radiusColumn(radius, "r")} > 0`
+      : options.within === "sem"
+        ? sql`AND por_destino.${radiusColumn(radius, "r")} = 0`
+        : sql``;
 
   const [count] = (
     await db.execute<{ n: number }>(sql`
       ${destinationPairsCte(q, [radius])}
-      SELECT count(*)::int AS n FROM por_destino WHERE ${category} = ANY(por_destino.categories)`)
+      SELECT count(*)::int AS n FROM por_destino
+      WHERE ${category} = ANY(por_destino.categories) ${withinCondition}`)
   ).rows;
 
   const rows = await db.execute<{
@@ -668,7 +679,7 @@ export async function getDestinationList(
       por_destino.${radiusColumn(radius, "v")} AS spaces
     FROM por_destino
     JOIN parking_destination d ON d.id = por_destino.id
-    WHERE ${category} = ANY(d.categories)
+    WHERE ${category} = ANY(d.categories) ${withinCondition}
     ORDER BY ${orderBy}
     LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`);
 
