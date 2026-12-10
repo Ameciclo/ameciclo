@@ -2,10 +2,11 @@ id: osm-ciclovias
 namespace: ameciclo.pipelines
 description: |
   Infraestrutura cicloviária da RMR a partir do OpenStreetMap (alimenta /dados/execucaocicloviaria e o admin).
-  coletar: pergunta ao Overpass em pedaços pequenos (cada um com até 10 tentativas), guarda cada resposta no lago
-  (raw/osm/ciclovias/<retrato>/) e confere se veio tudo e recente. gravar: sincroniza o banco numa transação.
-  Se a gravação falhar, "Replay" a partir dela reaplica o mesmo retrato sem perguntar ao Overpass de novo.
-  Código: ingest/osm_ciclovias.py.
+  baixar: o extrato diário do Nordeste da Geofabrik (~450 MB, um arquivo só). coletar: tira dele as relações do PDC,
+  as vias delas e toda via com infraestrutura na RMR (~15 s), guarda o resultado no lago (raw/osm/ciclovias/<retrato>/)
+  e confere se veio tudo e recente. gravar: sincroniza o banco numa transação.
+  Se a gravação falhar, "Replay" a partir dela reaplica o mesmo retrato sem baixar de novo.
+  Código: ingest/osm.py (leitura e regras) e ingest/osm_ciclovias.py (gravação).
 labels:
   fonte: osm
 
@@ -21,16 +22,32 @@ inputs:
   - id: snapshot
     type: STRING
     required: false
-    description: Retrato já no lago (ex. staging/2026-11-19/1a2b3c4d); vazio = coletar no Overpass
+    description: Retrato já no lago (ex. staging/2026-11-19/1a2b3c4d); vazio = baixar o extrato
 
 # Todo passo leva o mesmo container, a rede do banco, o lago e a conexão (usuário restrito pipeline; ver
 # sql/permissoes.sql). Este Kestra é de staging: grava só no banco de staging (ENVIRONMENT=staging).
 variables:
   imagem: python:3.12-slim
+  # A Geofabrik gera este arquivo uma vez por dia, com o OSM até a noite anterior.
+  extrato: https://download.geofabrik.de/south-america/brazil/nordeste/nordeste-latest.osm.pbf
 
 tasks:
+  - id: baixar
+    description: O extrato do Nordeste, para o armazenamento do Kestra (apagado no fim da execução).
+    runIf: "{{ inputs.snapshot is empty }}"
+    type: io.kestra.plugin.core.http.Download
+    uri: "{{ vars.extrato }}"
+    headers:
+      User-Agent: ameciclo-cycling-sync/2.0 (+https://ameciclo.org; weekly sync of the PDC/RMR cycling network)
+    timeout: PT30M
+    retry:
+      type: exponential
+      interval: PT1M
+      maxInterval: PT30M
+      maxAttempts: 6
+
   - id: coletar
-    description: Overpass -> lago, em pedaços; confere se está tudo e recente. Pula se veio um retrato.
+    description: Extrato -> lago; confere se está tudo e recente. Pula se veio um retrato.
     runIf: "{{ inputs.snapshot is empty }}"
     type: io.kestra.plugin.scripts.python.Commands
     containerImage: "{{ vars.imagem }}"
@@ -50,15 +67,19 @@ tasks:
       PGDATABASE: "{{ envs.pgdatabase }}"
       PGSSLMODE: "{{ envs.pgsslmode }}"
       PGPASSWORD: "{{ secret('PGPASSWORD') }}"
-    dependencies: ["psycopg[binary]==3.3.9"]
-    # Até 10 tentativas por pedaço, e no máximo 6 h no total.
-    timeout: PT6H
+    inputFiles:
+      extrato.osm.pbf: "{{ outputs.baixar.uri }}"
+    # O osmium precisa da libexpat, que a imagem slim não traz.
+    beforeCommands:
+      - export DEBIAN_FRONTEND=noninteractive && apt-get update -qq && apt-get install -y -qq --no-install-recommends libexpat1 > /dev/null
+    dependencies: ["psycopg[binary]==3.3.9", osmium==4.3.2, pydantic==2.14.4]
+    timeout: PT30M
     commands:
-      - python -m ingest.osm_ciclovias --so-coletar
+      - python -m ingest.osm_ciclovias --so-coletar --pbf extrato.osm.pbf --origem "{{ vars.extrato }}"
 
   - id: gravar
     description: Sincroniza cycling_way, os vínculos com o PDC e o resumo por cidade, numa transação.
-    type: io.kestra.plugin.scripts.python.Commands
+    type: io.kestra.plugin.scripts.python.Script
     containerImage: "{{ vars.imagem }}"
     taskRunner:
       type: io.kestra.plugin.scripts.runner.docker.Docker
@@ -67,6 +88,7 @@ tasks:
         - "{{ envs.lake_volume }}:/var/lib/pipelines/lake"
     namespaceFiles:
       enabled: true
+    dependencies: ["psycopg[binary]==3.3.9", pydantic==2.14.4, kestra==2.0.0]
     env:
       LAKE_DIR: /var/lib/pipelines/lake
       ENVIRONMENT: staging
@@ -76,15 +98,57 @@ tasks:
       PGDATABASE: "{{ envs.pgdatabase }}"
       PGSSLMODE: "{{ envs.pgsslmode }}"
       PGPASSWORD: "{{ secret('PGPASSWORD') }}"
-    dependencies: ["psycopg[binary]==3.3.9"]
-    commands:
-      - >-
-        python -m ingest.osm_ciclovias
-        --snapshot {{ inputs.snapshot ?? outputs.coletar.vars.snapshot }}
-        {% if inputs.dry_run %}--dry-run{% endif %}
+      SNAPSHOT: "{{ inputs.snapshot ?? outputs.coletar.vars.snapshot }}"
+      DRY_RUN: "{{ inputs.dry_run }}"
+    # O código da sincronização continua em ingest/osm_ciclovias.py (as regras de vias, vínculos com o PDC e
+    # proteções); aqui ele é chamado e o resumo vira saídas e métricas do Kestra.
+    script: |
+      import os
+
+      from kestra import Kestra
+
+      from ingest.osm_ciclovias import run
+
+      dry_run = os.environ["DRY_RUN"] == "true"
+      resumo = run(os.environ["SNAPSHOT"], dry_run)
+      Kestra.outputs({
+          "retrato": os.environ["SNAPSHOT"],
+          "osm_de": resumo["osmTimestamp"] or "",
+          "vias_novas": resumo["added"],
+          "vias_alteradas": resumo["updated"],
+          "vias_removidas": resumo["removed"],
+          "fora_da_rmr": resumo["outsideRmr"],
+          "vinculos_novos": resumo["links"]["added"],
+          "vinculos_removidos": resumo["links"]["removed"],
+          "relacoes_desconhecidas": len(resumo["unknownRelations"]),
+          "relacoes_ausentes": len(resumo["missingRelations"]),
+      })
+      if not dry_run:
+          for nome, valor in (("vias_novas", resumo["added"]), ("vias_alteradas", resumo["updated"]), ("vias_removidas", resumo["removed"])):
+              Kestra.counter(nome, valor, {})
+
+finally:
+  # O extrato não fica: o que importa dele já está no lago.
+  - id: limpar
+    type: io.kestra.plugin.core.storage.PurgeCurrentExecutionFiles
+
+outputs:
+  - id: retrato
+    type: STRING
+    description: o retrato do lago aplicado (dá para reaplicar com snapshot)
+    value: "{{ outputs.gravar.vars.retrato }}"
+  - id: vias_novas
+    type: INT
+    value: "{{ outputs.gravar.vars.vias_novas }}"
+  - id: vias_alteradas
+    type: INT
+    value: "{{ outputs.gravar.vars.vias_alteradas }}"
+  - id: vias_removidas
+    type: INT
+    value: "{{ outputs.gravar.vars.vias_removidas }}"
 
 triggers:
-  # Toda terça, 7h (o Dagu de produção coleta na segunda: os dois no mesmo dia disputariam o Overpass).
+  # Toda terça, 7h: o extrato da noite de segunda.
   - id: semanal
     type: io.kestra.plugin.core.trigger.Schedule
     cron: "0 7 * * 2"
@@ -98,9 +162,9 @@ triggers:
     toolName: osm_ciclovias
     title: Infraestrutura cicloviária (OpenStreetMap)
     toolDescription: >-
-      Coleta a infraestrutura cicloviária da RMR no OpenStreetMap (Overpass, pode levar de 5 a 30 minutos) e sincroniza
-      cycling_way e os vínculos com o PDC no banco de staging. Com dry_run=true (o padrão) só coleta e relata o que mudaria.
-      snapshot reaplica um retrato já guardado no lago sem consultar o Overpass.
+      Coleta a infraestrutura cicloviária da RMR no OpenStreetMap (extrato diário da Geofabrik, uns 3 minutos) e
+      sincroniza cycling_way e os vínculos com o PDC no banco de staging. Com dry_run=true (o padrão) só coleta e relata o
+      que mudaria. snapshot reaplica um retrato já guardado no lago sem baixar o extrato.
     annotations:
       readOnly: false
       destructive: true

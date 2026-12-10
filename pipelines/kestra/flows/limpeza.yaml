@@ -1,0 +1,53 @@
+id: limpeza
+namespace: ameciclo.pipelines
+description: |
+  Faxina semanal do próprio Kestra, neste namespace (onde estão todos os fluxos do pipeline). O estado dele fica no postgres-staging, que é compartilhado, e os arquivos das
+  execuções no volume /app/storage; sem limpeza, os dois só crescem.
+  - execuções terminadas há mais de 30 dias, com os logs, métricas e arquivos delas;
+  - logs de fora das execuções (gatilhos, servidor) com mais de 30 dias;
+  - versões antigas das chaves do KV Store: cada leitura do gatilho do FTP e cada Set grava uma versão nova; fica só
+    a última de cada chave (a que vale).
+  Os dados do pipeline (lago, raw, meta.carga) não são tocados.
+labels:
+  tipo: operacao
+
+variables:
+  dias: 30
+
+tasks:
+  - id: execucoes
+    type: io.kestra.plugin.core.execution.PurgeExecutions
+    namespace: "{{ flow.namespace }}"
+    endDate: "{{ now() | dateAdd(-vars.dias, 'DAYS') }}"
+    # Só as que terminaram: uma execução parada esperando (PAUSED, QUEUED) fica até alguém decidir.
+    states: [SUCCESS, WARNING, FAILED, KILLED, CANCELLED, SKIPPED]
+
+  - id: logs
+    type: io.kestra.plugin.core.log.PurgeLogs
+    namespace: "{{ flow.namespace }}"
+    endDate: "{{ now() | dateAdd(-vars.dias, 'DAYS') }}"
+
+  - id: kv
+    type: io.kestra.plugin.core.kv.PurgeKV
+    namespaces: ["{{ flow.namespace }}"]
+    behavior:
+      type: version
+      keepAmount: 1
+
+outputs:
+  - id: execucoes_apagadas
+    type: INT
+    value: "{{ outputs.execucoes.executionsCount }}"
+  - id: logs_apagados
+    type: INT
+    value: "{{ outputs.logs.count }}"
+  - id: versoes_kv_apagadas
+    type: INT
+    value: "{{ outputs.kv.size }}"
+
+triggers:
+  # Domingo, 3h.
+  - id: semanal
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 3 * * 0"
+    timezone: America/Recife

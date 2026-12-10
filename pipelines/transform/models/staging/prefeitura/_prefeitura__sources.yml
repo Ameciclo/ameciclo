@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: prefeitura
+    schema: raw
+    description: Carregado pelo fluxo prefeitura-ruas a partir do lago; cada feature do GeoJSON como veio.
+    tables:
+      - name: prefeitura_ruas
+        description: >
+          Uma linha por feature do GeoJSON "Trechos de Logradouros" do Recife (só a última carga): propriedades e
+          geometria em jsonb, sem nenhuma conversão.

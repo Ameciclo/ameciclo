@@ -1,49 +1,324 @@
 id: osm-lugares
 namespace: ameciclo.pipelines
 description: |
-  Bicicletários e estações de Bike PE da RMR, do OpenStreetMap (mapa de /dados/ciclodados). Busca no Overpass, guarda
-  as respostas no lago (raw/osm/lugares/), recusa resultado pequeno demais e substitui bicycle_rack e
-  bike_share_station numa transação. Código: ingest/osm_lugares.py.
+  Bicicletários e estações de Bike PE da RMR, do OpenStreetMap (camadas do mapa de /dados/ciclodados), em bicycle_rack
+  e bike_share_station. Mesmo caminho do DATASUS: Overpass (plugin HTTP) -> confere o formato (JSON Schema) -> lago ->
+  raw -> dbt (staging, views de publicação e testes) -> publica numa transação. Teste falhou = nada é publicado.
+  O Overpass não diz se algo mudou: roda todo mês. À mão, dry_run=true (o padrão) faz tudo menos publicar.
 labels:
   fonte: osm
+
+concurrency:
+  limit: 1
+  behavior: QUEUE
 
 inputs:
   - id: dry_run
     type: BOOL
     defaults: true
-    description: Só busca e relata, sem gravar
+    description: Busca, carrega e testa, mas não publica
+  - id: forcar
+    type: BOOL
+    defaults: false
+    description: Carregar no raw de novo mesmo que as respostas já estejam no banco
 
-# Todo passo leva o mesmo container, a rede do banco, o lago e a conexão (usuário restrito pipeline; ver
-# sql/permissoes.sql). Este Kestra é de staging: grava só no banco de staging (ENVIRONMENT=staging).
 variables:
   imagem: python:3.12-slim
+  # Instâncias públicas do Overpass, alternadas a cada tentativa: o espelho primeiro (overpass-api.de é a mais cheia).
+  espelho: https://maps.mail.ru/osm/tools/overpass/api/interpreter
+  principal: https://overpass-api.de/api/interpreter
+  # O Overpass pede que clientes automáticos digam quem são.
+  agente: ameciclo-observatorio/1.0 (https://ameciclo.org)
+  # Retângulo da RMR (sul, oeste, norte, leste). `out center` dá um ponto também para os mapeados como área.
+  consulta_bicicletarios: |
+    [out:json][timeout:120][bbox:-8.55,-35.25,-7.65,-34.8];
+    (
+      node["amenity"="bicycle_parking"];
+      way["amenity"="bicycle_parking"];
+    );
+    out center tags;
+  # A rede Bike PE (operada pela Tembici): estações etiquetadas como aluguel de bicicleta.
+  consulta_estacoes: |
+    [out:json][timeout:120][bbox:-8.55,-35.25,-7.65,-34.8];
+    (
+      node["amenity"="bicycle_rental"]["network"~"Bike ?PE",i];
+      node["amenity"="bicycle_rental"]["operator"~"Tembici",i];
+    );
+    out center tags;
+  # Resposta do Overpass que dá para usar: tem elementos, a data do OSM e nenhum `remark` (o Overpass responde 200 com
+  # um remark quando estoura o tempo ou a memória, e aí os elementos vêm pela metade).
+  formato_overpass: |
+    {
+      "type": "object",
+      "required": ["elements", "osm3s"],
+      "not": {"required": ["remark"]},
+      "properties": {
+        "osm3s": {"type": "object", "required": ["timestamp_osm_base"]},
+        "elements": {"type": "array", "minItems": MINIMO, "items": {"type": "object", "required": ["type", "id"]}}
+      }
+    }
 
 tasks:
-  - id: importar
-    type: io.kestra.plugin.scripts.python.Commands
+  # O Overpass público recusa boa parte das tentativas (502, 504, tempo esgotado): até 8 tentativas, com espera
+  # crescente, alternando entre as duas instâncias (attemptsCount conta 0, 1, 2...).
+  - id: bicicletarios
+    description: Pergunta ao Overpass pelos bicicletários da RMR.
+    type: io.kestra.plugin.core.http.Download
+    uri: "{{ taskrun.attemptsCount % 2 == 0 ? vars.espelho : vars.principal }}"
+    method: POST
+    contentType: application/x-www-form-urlencoded
+    formData:
+      data: "{{ vars.consulta_bicicletarios }}"
+    headers:
+      User-Agent: "{{ vars.agente }}"
+    options:
+      timeout:
+        readIdleTimeout: PT150S
+    retry:
+      type: exponential
+      interval: PT20S
+      maxInterval: PT5M
+      maxAttempts: 8
+
+  - id: validar_bicicletarios
+    description: Resposta completa e com pelo menos 50 bicicletários (hoje são centenas).
+    type: io.kestra.plugin.serdes.json.ValidateJsonSchema
+    from: "{{ outputs.bicicletarios.uri }}"
+    schema: "{{ vars.formato_overpass | replace({'MINIMO': '50'}) }}"
+
+  - id: estacoes
+    description: Pergunta ao Overpass pelas estações de Bike PE.
+    type: io.kestra.plugin.core.http.Download
+    uri: "{{ taskrun.attemptsCount % 2 == 0 ? vars.espelho : vars.principal }}"
+    method: POST
+    contentType: application/x-www-form-urlencoded
+    formData:
+      data: "{{ vars.consulta_estacoes }}"
+    headers:
+      User-Agent: "{{ vars.agente }}"
+    options:
+      timeout:
+        readIdleTimeout: PT150S
+    retry:
+      type: exponential
+      interval: PT20S
+      maxInterval: PT5M
+      maxAttempts: 8
+
+  - id: validar_estacoes
+    description: Resposta completa e com pelo menos 10 estações (hoje são dezenas).
+    type: io.kestra.plugin.serdes.json.ValidateJsonSchema
+    from: "{{ outputs.estacoes.uri }}"
+    schema: "{{ vars.formato_overpass | replace({'MINIMO': '10'}) }}"
+
+  - id: obter
+    description: Guarda as duas respostas no lago (raw/osm/lugares/); igual à última = nada muda.
+    type: io.kestra.plugin.scripts.python.Script
+    containerImage: "{{ vars.imagem }}"
+    taskRunner:
+      type: io.kestra.plugin.scripts.runner.docker.Docker
+      volumes:
+        - "{{ envs.lake_volume }}:/var/lib/pipelines/lake"
+    namespaceFiles:
+      enabled: true
+    inputFiles:
+      bicicletarios.json: "{{ outputs.bicicletarios.uri }}"
+      estacoes.json: "{{ outputs.estacoes.uri }}"
+    dependencies: [kestra==2.0.0]
+    env:
+      LAKE_DIR: /var/lib/pipelines/lake
+    script: |
+      import json
+      from pathlib import Path
+
+      from kestra import Kestra
+
+      from ingest import lake
+
+      log = Kestra.logger()
+      saidas = {}
+      for camada in ("bicicletarios", "estacoes"):
+          arquivo = Path(f"{camada}.json")
+          resposta = json.loads(arquivo.read_text())
+          entrada, novo = lake.put("osm.lugares", camada, arquivo, "Overpass")
+          log.info(f"{camada}: {len(resposta['elements'])} elementos, OSM de {resposta['osm3s']['timestamp_osm_base']}; "
+                   f"{'arquivo novo' if novo else 'igual ao anterior'} -> {entrada.arquivo}")
+          saidas[camada] = {"arquivo": entrada.arquivo, "sha256": entrada.sha256, "novo": novo}
+          Kestra.counter("elementos", len(resposta["elements"]), {"camada": camada})
+      Kestra.outputs({"camadas": json.dumps(saidas)})
+
+  - id: carregar
+    description: Lago -> raw.osm_lugares (um elemento por linha, como veio), numa transação por camada; o que já está no banco, pula.
+    type: io.kestra.plugin.scripts.python.Script
     containerImage: "{{ vars.imagem }}"
     taskRunner:
       type: io.kestra.plugin.scripts.runner.docker.Docker
       networkMode: "{{ envs.docker_network }}"
       volumes:
-        - "{{ envs.lake_volume }}:/var/lib/pipelines/lake"
-    namespaceFiles:
-      enabled: true
+        - "{{ envs.lake_volume }}:/var/lib/pipelines/lake:ro"
     env:
       LAKE_DIR: /var/lib/pipelines/lake
-      ENVIRONMENT: staging
       PGHOST: "{{ envs.pghost }}"
       PGPORT: "{{ envs.pgport }}"
       PGUSER: "{{ envs.pguser }}"
       PGDATABASE: "{{ envs.pgdatabase }}"
       PGSSLMODE: "{{ envs.pgsslmode }}"
       PGPASSWORD: "{{ secret('PGPASSWORD') }}"
-    dependencies: ["psycopg[binary]==3.3.9"]
+      FORCAR: "{{ inputs.forcar }}"
+      CAMADAS: "{{ outputs.obter.vars.camadas }}"
+    dependencies: ["psycopg[binary]==3.3.9", kestra==2.0.0]
+    script: |
+      import json
+      import os
+      from pathlib import Path
+
+      import psycopg
+      from kestra import Kestra
+
+      FONTE = "osm.lugares"
+      TABELA = "raw.osm_lugares"
+
+      log = Kestra.logger()
+      forcar = os.environ.get("FORCAR") == "true"
+      lago = Path(os.environ["LAKE_DIR"])
+
+
+      def fechar_carga(conn, carga: int, status: str, linhas: int | None = None) -> None:
+          conn.execute(
+              """update meta.carga set status = %s, linhas = coalesce(%s, linhas),
+                 carregada_em = case when %s = 'carregada' then now() else carregada_em end where id = %s""",
+              (status, linhas, status, carga),
+          )
+          conn.commit()
+
+
+      carregadas = {}
+      with psycopg.connect() as conn:
+          conn.execute(
+              f"""create table if not exists {TABELA} (
+                    _carga bigint not null, camada text not null, _linha integer not null, elemento jsonb not null)"""
+          )
+          conn.commit()
+          for camada, info in json.loads(os.environ["CAMADAS"]).items():
+              arquivo, sha256 = info["arquivo"], info["sha256"]
+              with conn.cursor() as cur:
+                  cur.execute(
+                      """select sha256 from meta.carga where fonte = %s and particao = %s and status in ('carregada', 'publicada')
+                         order by iniciada_em desc limit 1""",
+                      (FONTE, camada),
+                  )
+                  ultimo = cur.fetchone()
+                  if not forcar and ultimo is not None and ultimo[0] == sha256:
+                      log.info(f"{camada}: esta resposta ({sha256[:12]}) já está no banco; nada a carregar")
+                      continue
+                  cur.execute(
+                      "insert into meta.carga (fonte, particao, arquivo, sha256) values (%s, %s, %s, %s) returning id",
+                      (FONTE, camada, arquivo, sha256),
+                  )
+                  (carga,) = cur.fetchone()
+              conn.commit()
+
+              try:
+                  elementos = json.loads((lago / arquivo).read_text())["elements"]
+                  with conn.cursor() as cur:
+                      # O raw guarda só a última carga de cada camada; as anteriores continuam no lago.
+                      cur.execute(f"delete from {TABELA} where camada = %s", (camada,))
+                      with cur.copy(f"copy {TABELA} (_carga, camada, _linha, elemento) from stdin") as copy:
+                          for linha, elemento in enumerate(elementos, start=1):
+                              copy.write_row([carga, camada, linha, json.dumps(elemento)])
+                  conn.commit()
+              except Exception:
+                  conn.rollback()
+                  fechar_carga(conn, carga, "falhou")
+                  log.exception(f"{camada}: carga {carga} falhou; nada mudou no raw")
+                  raise
+              fechar_carga(conn, carga, "carregada", len(elementos))
+              log.info(f"{camada}: {len(elementos)} elementos em {TABELA} (carga {carga})")
+              carregadas[camada] = len(elementos)
+
+      Kestra.outputs({"carregadas": ", ".join(carregadas) or ""})
+
+  - id: transformar
+    description: Staging + testes + as views de publicação (e a conferência com as tabelas do Drizzle). Teste falhou = não publica.
+    type: io.kestra.plugin.dbt.cli.DbtCLI
+    containerImage: "{{ vars.imagem }}"
+    taskRunner:
+      type: io.kestra.plugin.scripts.runner.docker.Docker
+      networkMode: "{{ envs.docker_network }}"
+    namespaceFiles:
+      enabled: true
+    env:
+      PGHOST: "{{ envs.pghost }}"
+      PGPORT: "{{ envs.pgport }}"
+      PGUSER: "{{ envs.pguser }}"
+      PGDATABASE: "{{ envs.pgdatabase }}"
+      PGSSLMODE: "{{ envs.pgsslmode }}"
+      PGPASSWORD: "{{ secret('PGPASSWORD') }}"
+    projectDir: transform
+    beforeCommands:
+      - pip install --quiet --no-cache-dir dbt-core==1.12.7 dbt-postgres==1.11.0
     commands:
-      - python -m ingest.osm_lugares {% if inputs.dry_run %}--dry-run{% endif %}
+      - dbt build --select source:osm+ --exclude-resource-type exposure --profiles-dir transform
+
+  - id: publicar
+    description: Numa transação, troca bicycle_rack e bike_share_station pelas views do dbt e marca as cargas como publicadas.
+    runIf: "{{ not inputs.dry_run }}"
+    type: io.kestra.plugin.scripts.shell.Commands
+    containerImage: postgres:17-alpine
+    taskRunner:
+      type: io.kestra.plugin.scripts.runner.docker.Docker
+      networkMode: "{{ envs.docker_network }}"
+    env:
+      PGHOST: "{{ envs.pghost }}"
+      PGPORT: "{{ envs.pgport }}"
+      PGUSER: "{{ envs.pguser }}"
+      PGDATABASE: "{{ envs.pgdatabase }}"
+      PGSSLMODE: "{{ envs.pgsslmode }}"
+      PGPASSWORD: "{{ secret('PGPASSWORD') }}"
+    inputFiles:
+      publicar.sql: |
+        -- Só publica se houver carga nova esperando (status 'carregada' em meta.carga), de qualquer das camadas: as duas
+        -- tabelas são trocadas juntas, pelas views (que sempre têm a última carga de cada camada).
+        create temp table pendente on commit drop as
+          select id from meta.carga where fonte = 'osm.lugares' and status = 'carregada';
+
+        do $$
+        declare tabela text; colunas text;
+        begin
+          if exists (select from pendente) then
+            foreach tabela in array array['bicycle_rack', 'bike_share_station'] loop
+              select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into colunas
+                from information_schema.columns where table_schema = 'publicacao' and table_name = tabela;
+              execute format('delete from public.%I', tabela);
+              execute format('insert into public.%1$I (%2$s) select %2$s from publicacao.%1$I', tabela, colunas);
+            end loop;
+            update meta.carga set status = 'publicada', publicada_em = now() where id in (select id from pendente);
+          end if;
+        end $$;
+
+        select '::' || json_build_object('outputs', json_build_object(
+                 'publicado', exists (select from pendente),
+                 'bicicletarios', (select count(*) from public.bicycle_rack),
+                 'estacoes', (select count(*) from public.bike_share_station)
+               ))::text || '::';
+    commands:
+      - psql -X --quiet --no-align --tuples-only -v ON_ERROR_STOP=1 --single-transaction -f publicar.sql
+
+outputs:
+  - id: carregadas
+    type: STRING
+    description: camadas com resposta nova carregada no raw (vazio = nenhuma)
+    value: "{{ outputs.carregar.vars.carregadas }}"
+  - id: bicicletarios
+    type: INT
+    description: linhas em bicycle_rack depois (0 = não publicou, ex. dry_run)
+    value: "{{ outputs.publicar.vars.bicicletarios ?? 0 }}"
+  - id: estacoes
+    type: INT
+    value: "{{ outputs.publicar.vars.estacoes ?? 0 }}"
 
 triggers:
-  # Dia 2 de cada mês, 7h30 (o Dagu de produção roda no dia 1).
+  # Dia 2 de cada mês, 7h30.
   - id: mensal
     type: io.kestra.plugin.core.trigger.Schedule
     cron: "30 7 2 * *"
@@ -57,8 +332,8 @@ triggers:
     toolName: osm_bicicletarios_estacoes
     title: Bicicletários e estações de Bike PE (OpenStreetMap)
     toolDescription: >-
-      Busca os bicicletários e as estações de Bike PE da RMR no OpenStreetMap e substitui bicycle_rack e
-      bike_share_station no banco de staging. Com dry_run=true (o padrão) só busca e relata as contagens.
+      Busca os bicicletários e as estações de Bike PE da RMR no OpenStreetMap, confere, passa pelo dbt (com testes) e
+      substitui bicycle_rack e bike_share_station no banco de staging. Com dry_run=true (o padrão) faz tudo menos publicar.
     annotations:
       readOnly: false
       destructive: true

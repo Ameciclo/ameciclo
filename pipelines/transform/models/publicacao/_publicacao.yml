@@ -40,6 +40,50 @@ models:
       - name: age_years
         data_type: smallint
 
+  - name: street_segment
+    description: >
+      O que vai para public.street_segment (tabela do Drizzle, em packages/db/src/streets-schema.ts), trocada por
+      inteiro pelo fluxo prefeitura-ruas.
+    data_tests:
+      - igual_ao_drizzle:
+          arguments: {tabela: street_segment}
+      - nao_encolhe:
+          arguments: {tabela: street_segment}
+    columns:
+      - name: source_id
+        data_tests: [not_null, unique]
+
+  - name: bicycle_rack
+    description: >
+      O que vai para public.bicycle_rack (tabela do Drizzle, em packages/db/src/places-schema.ts), trocada por inteiro
+      pelo fluxo osm-lugares.
+    data_tests:
+      - igual_ao_drizzle:
+          arguments: {tabela: bicycle_rack}
+      - nao_encolhe:
+          arguments: {tabela: bicycle_rack}
+      # Hoje são centenas: menos que isso não pode ser a região inteira.
+      - minimo_de_linhas:
+          arguments: {minimo: 50}
+    columns:
+      - name: osm_id
+        data_tests: [not_null, unique]
+
+  - name: bike_share_station
+    description: >
+      O que vai para public.bike_share_station (tabela do Drizzle, em packages/db/src/places-schema.ts), trocada por
+      inteiro pelo fluxo osm-lugares.
+    data_tests:
+      - igual_ao_drizzle:
+          arguments: {tabela: bike_share_station}
+      - nao_encolhe:
+          arguments: {tabela: bike_share_station}
+      - minimo_de_linhas:
+          arguments: {minimo: 10}
+    columns:
+      - name: osm_id
+        data_tests: [not_null, unique]
+
 exposures:
   - name: pagina_sinistros_fatais
     type: application

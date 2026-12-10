@@ -1,14 +1,16 @@
 """Infraestrutura cicloviária da RMR a partir do OpenStreetMap, toda semana (alimenta /dados/execucaocicloviaria).
 
-    python -m ingest.osm_ciclovias                       coleta no Overpass, confere e grava (DRY_RUN=true desfaz no fim)
-    python -m ingest.osm_ciclovias --snapshot PREFIXO    aplica um retrato já coletado, sem perguntar ao Overpass
-    python -m ingest.osm_ciclovias --so-coletar          só coleta e confere (o Kestra grava num segundo passo)
+    python -m ingest.osm_ciclovias                       baixa o extrato da Geofabrik, confere e grava (DRY_RUN=true desfaz no fim)
+    python -m ingest.osm_ciclovias --pbf ARQUIVO         usa um extrato já baixado
+    python -m ingest.osm_ciclovias --snapshot PREFIXO    aplica um retrato já no lago, sem extrato
+    python -m ingest.osm_ciclovias --so-coletar          só extrai e confere (o Kestra grava num segundo passo)
 
-Porte de apps/collector/src/collect.ts e packages/db/src/cycling/{manifest,sync}.ts, com o mesmo comportamento:
+Porte de apps/collector/src/collect.ts e packages/db/src/cycling/{manifest,sync}.ts, com o mesmo comportamento na
+gravação:
 
-1. Pergunta ao Overpass em pedaços pequenos (cada um com retry próprio; o Overpass público recusa metade das
-   tentativas em dia ruim): as relações do PDC, a geometria das vias delas e toda via com infraestrutura, por pedaço
-   do mapa. Cada resposta vai para o lago (raw/osm/ciclovias/<prefixo>/), e para o R2 se ele estiver configurado.
+1. Lê o extrato diário do Nordeste da Geofabrik (osm.read_pbf): as relações do PDC, as vias delas e toda via com
+   infraestrutura na RMR. O resultado vai para o lago (raw/osm/ciclovias/<prefixo>/), e para o R2 se ele estiver
+   configurado; o extrato em si (~450 MB) não fica.
 2. Confere se veio tudo e se o dado é recente. Se não, não grava nada.
 3. Grava numa transação (sync): o OSM é dono das vias, da geometria, das tags e de qual relação do PDC cada uma faz
    parte. O catálogo do PDC (etapa, km planejados, tipologia) é nosso e do admin: nunca é criado aqui, só se relatam
@@ -16,7 +18,9 @@ Porte de apps/collector/src/collect.ts e packages/db/src/cycling/{manifest,sync}
    Cada execução deixa uma linha em cycling_sync_run e um cycling_summary_snapshot por cidade (aparece no admin, em
    /infra/sincronizacoes).
 
-Variáveis: ENVIRONMENT (staging ou production), DATABASE_URL, DRY_RUN; opcionais OVERPASS_CONTACT, R2_ACCOUNT_ID,
+Os retratos antigos, do Overpass (version 1, com vários pedaços), continuam legíveis por --snapshot.
+
+Variáveis: ENVIRONMENT (staging ou production), DATABASE_URL ou PG*, DRY_RUN; opcionais R2_ACCOUNT_ID,
 R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, KUMA_PUSH_URL.
 """
 
@@ -25,51 +29,51 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
 
 from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import db, lake
-from .overpass import (
+from .osm import (
     DAY_S,
-    PDC_RELATIONS_QUERY,
+    GEOFABRIK_URL,
     OsmData,
-    _log as log,
     built_typology,
-    fetch_overpass,
-    infrastructure_query,
-    infrastructure_tiles,
     merge_osm,
     parse_time,
+    read_pbf,
     relation_ref,
     way_geometry,
     way_tags,
-    ways_by_id_query,
 )
 
 FONTE = "osm.ciclovias"
-# Vias pedidas por id numa consulta.
-WAYS_PER_QUERY = 400
-# Cada pedaço tem até 10 tentativas, esperando cada vez mais (30 s até 15 min) antes de a execução desistir: uma
-# semana é muito tempo até a próxima.
-ATTEMPTS = 10
-BASE_WAIT_S = 30
-MAX_WAIT_S = 15 * 60
-# Aconteça o que acontecer, a execução termina: uma noite travada não pode segurar o servidor por dias.
-DEADLINE_S = 6 * 60 * 60
 SNAPSHOT_PREFIX = re.compile(r"^(production|staging)/\d{4}-\d{2}-\d{2}/[0-9a-f]{8}$")
+USER_AGENT = "ameciclo-cycling-sync/2.0 (+https://ameciclo.org; weekly sync of the PDC/RMR cycling network)"
 
-# Menos vias do PDC do que essa fração das que as relações listam = resposta parcial.
+# Menos vias do PDC do que essa fração das que as relações listam = extrato incompleto.
 MIN_PDC_WAYS_SHARE = 0.9
-# Uma execução que tiraria mais que isso das vias é quase certamente resposta parcial do Overpass.
+# Uma execução que tiraria mais que isso das vias é quase certamente dado incompleto.
 MAX_REMOVED_SHARE = 0.2
 # Menos relações do PDC do que essa fração das que conhecemos: mesma suspeita.
 MIN_RELATIONS_SHARE = 0.9
 BATCH = 200
+
+
+def log(message: str) -> None:
+    print(f"{datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')} {message}", flush=True)
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _required(name: str) -> str:
@@ -112,25 +116,55 @@ class R2:
 # ---------------------------------------------------------------------------
 
 
-def manifest_parts(manifest: dict) -> list[dict]:
-    return [manifest["relations"], *manifest["pdcWays"], *manifest["infrastructure"]]
+class _Modelo(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
 
 
-def manifest_problems(manifest: dict, now: float | None = None, max_age_s: float = 3 * DAY_S) -> list[str]:
+class Parte(_Modelo):
+    key: str
+    timestamp: str | None
+    endpoint: str  # de onde veio: a URL do extrato (ou, nos retratos antigos, a instância do Overpass)
+    relations: int
+    ways: int
+
+
+class Extrato(_Modelo):
+    url: str
+    sha256: str
+    bytes: int
+
+
+class Manifest(_Modelo):
+    version: int
+    prefix: str
+    collected_at: str = Field(alias="collectedAt")
+    pdc_way_ids: int = Field(alias="pdcWayIds")
+    relations: Parte
+    pdc_ways: list[Parte] = Field(alias="pdcWays")
+    infrastructure: list[Parte]
+    extrato: Extrato | None = None  # só a partir da version 2
+
+    def parts(self) -> list[Parte]:
+        return [self.relations, *self.pdc_ways, *self.infrastructure]
+
+    def to_json(self) -> dict:
+        return self.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+def manifest_problems(manifest: Manifest, now: float | None = None, max_age_s: float = 3 * DAY_S) -> list[str]:
     """O que torna o retrato impróprio para gravar; vazio quando está bom."""
     now = time.time() if now is None else now
     problems = []
-    if manifest["relations"]["relations"] == 0:
+    if manifest.relations.relations == 0:
         problems.append("nenhuma relação do PDC")
-    got = sum(p["ways"] for p in manifest["pdcWays"])
-    if got < manifest["pdcWayIds"] * MIN_PDC_WAYS_SHARE:
-        problems.append(f"só {got} dos {manifest['pdcWayIds']} trechos do PDC")
-    if not manifest["infrastructure"] or all(p["ways"] == 0 for p in manifest["infrastructure"]):
+    got = sum(p.ways for p in manifest.pdc_ways)
+    if got < manifest.pdc_way_ids * MIN_PDC_WAYS_SHARE:
+        problems.append(f"só {got} dos {manifest.pdc_way_ids} trechos do PDC")
+    if not manifest.infrastructure or all(p.ways == 0 for p in manifest.infrastructure):
         problems.append("nenhum trecho de infraestrutura")
-    for part in manifest_parts(manifest):
-        ts = part.get("timestamp")
-        if not ts or not now - parse_time(ts) <= max_age_s:
-            problems.append(f"{part['key']}: dado do OSM de {ts or 'data desconhecida'}, velho demais")
+    for part in manifest.parts():
+        if not part.timestamp or not now - parse_time(part.timestamp) <= max_age_s:
+            problems.append(f"{part.key}: dado do OSM de {part.timestamp or 'data desconhecida'}, velho demais")
     return problems
 
 
@@ -139,65 +173,54 @@ def manifest_problems(manifest: dict, now: float | None = None, max_age_s: float
 # ---------------------------------------------------------------------------
 
 
-def _with_retries(fn, name: str):
-    for attempt in range(1, ATTEMPTS + 1):
-        try:
-            return fn()
-        except Exception as error:  # noqa: BLE001
-            log(f"{name}, tentativa {attempt}: {error}")
-            if attempt == ATTEMPTS:
-                raise
-            time.sleep(min(BASE_WAIT_S * 2 ** (attempt - 1), MAX_WAIT_S))
+def baixar(destino: Path, url: str = GEOFABRIK_URL) -> Path:
+    """Para rodar fora do Kestra (lá quem baixa é o plugin HTTP, com as tentativas dele)."""
+    log(f"Baixando {url}")
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=120) as response, destino.open("wb") as f:
+        shutil.copyfileobj(response, f, 1 << 20)
+    return destino
 
 
-def coletar(prefix: str, r2: R2 | None) -> tuple[dict, list[OsmData]]:
+def coletar(prefix: str, r2: R2 | None, pbf: Path, origem: str) -> tuple[Manifest, list[OsmData]]:
     started = time.time()
-    contact = _optional("OVERPASS_CONTACT")
+    pdc, infra = read_pbf(pbf)
+    pdc_way_ids = len({way_id for r in pdc.relations for way_id in r.way_ids})
+    log(
+        f"Extrato lido em {time.time() - started:.0f} s (OSM de {pdc.timestamp}): {len(pdc.relations)} relações do PDC, "
+        f"{len(pdc.ways)} de {pdc_way_ids} trechos delas, {len(infra.ways)} trechos com infraestrutura"
+    )
 
-    def collect(name: str, query: str) -> tuple[dict, OsmData]:
-        def once():
-            if time.time() > started + DEADLINE_S:
-                raise RuntimeError("Passou do prazo de 6 horas; a coleta foi abandonada")
-            data, endpoint = fetch_overpass(query, attempts_per_endpoint=1, contact=contact, log=log)
-            key = f"{prefix}/{name}.json"
-            lake.write_json(FONTE, key, data.to_json())
-            if r2:
-                r2.put_json(key, data.to_json())
-            log(f"{name}: {len(data.relations)} relações, {len(data.ways)} trechos (OSM de {data.timestamp})")
-            part = {"key": key, "timestamp": data.timestamp, "endpoint": endpoint, "relations": len(data.relations), "ways": len(data.ways)}
-            return part, data
+    def guardar(name: str, data: OsmData) -> Parte:
+        key = f"{prefix}/{name}.json"
+        lake.write_json(FONTE, key, data.to_json())
+        if r2:
+            r2.put_json(key, data.to_json())
+        return Parte(key=key, timestamp=data.timestamp, endpoint=origem, relations=len(data.relations), ways=len(data.ways))
 
-        return _with_retries(once, name)
-
-    # 1. As relações do PDC e, com elas, quais vias fazem parte do plano.
-    relations, relations_data = collect("pdc-relacoes", PDC_RELATIONS_QUERY)
-    way_ids = sorted({way_id for r in relations_data.relations for way_id in r.way_ids})
-    # 2. A geometria delas, algumas centenas por vez (uma consulta por vez: o Overpass recusa simultâneas).
-    chunks = [way_ids[i : i + WAYS_PER_QUERY] for i in range(0, len(way_ids), WAYS_PER_QUERY)]
-    pdc_ways = [collect(f"pdc-trechos-{i + 1}", ways_by_id_query(ids)) for i, ids in enumerate(chunks)]
-    # 3. Tudo que tem infraestrutura cicloviária, por pedaço da RMR.
-    infra = [collect(f"infra-{i + 1}", infrastructure_query(tile)) for i, tile in enumerate(infrastructure_tiles())]
-
-    manifest = {
-        "version": 1,
-        "prefix": prefix,
-        "collectedAt": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-        "pdcWayIds": len(way_ids),
-        "relations": relations,
-        "pdcWays": [p for p, _ in pdc_ways],
-        "infrastructure": [p for p, _ in infra],
-    }
-    pieces = [relations_data, *(d for _, d in pdc_ways), *(d for _, d in infra)]
-    lake.write_json(FONTE, f"{prefix}/manifest.json", manifest)
+    # As mesmas três partes de antes (relações, trechos do PDC, infraestrutura), para o resto não mudar.
+    relations = OsmData(timestamp=pdc.timestamp, relations=pdc.relations)
+    pdc_ways = OsmData(timestamp=pdc.timestamp, ways=pdc.ways)
+    manifest = Manifest(
+        version=2,
+        prefix=prefix,
+        collected_at=_now_iso(),
+        pdc_way_ids=pdc_way_ids,
+        relations=guardar("pdc-relacoes", relations),
+        pdc_ways=[guardar("pdc-trechos", pdc_ways)],
+        infrastructure=[guardar("infra", infra)],
+        extrato=Extrato(url=origem, sha256=lake.sha256_of(pbf), bytes=pbf.stat().st_size),
+    )
+    lake.write_json(FONTE, f"{prefix}/manifest.json", manifest.to_json())
     if r2:
-        r2.put_json(f"{prefix}/manifest.json", manifest)
-    log(f"Retrato guardado em {lake.snapshot_dir(FONTE) / prefix}. Para aplicar de novo sem buscar: --snapshot {prefix}")
-    return manifest, pieces
+        r2.put_json(f"{prefix}/manifest.json", manifest.to_json())
+    log(f"Retrato guardado em {lake.snapshot_dir(FONTE) / prefix}. Para aplicar de novo sem o extrato: --snapshot {prefix}")
+    return manifest, [relations, pdc_ways, infra]
 
 
-def ler_snapshot(prefix: str) -> tuple[dict, list[OsmData]]:
-    manifest = lake.read_json(FONTE, f"{prefix}/manifest.json")
-    return manifest, [OsmData.from_json(lake.read_json(FONTE, part["key"])) for part in manifest_parts(manifest)]
+def ler_snapshot(prefix: str) -> tuple[Manifest, list[OsmData]]:
+    manifest = Manifest.model_validate(lake.read_json(FONTE, f"{prefix}/manifest.json"))
+    return manifest, [OsmData.from_json(lake.read_json(FONTE, part.key)) for part in manifest.parts()]
 
 
 # ---------------------------------------------------------------------------
@@ -242,7 +265,7 @@ where w.last_seen_run_id = %s and not w.city_manual
 """
 
 
-def sync(conn, pdc: OsmData, infrastructure: OsmData, triggered_by: str, dry_run: bool) -> dict:
+def sync(conn, pdc: OsmData, infrastructure: OsmData, source: str, triggered_by: str, dry_run: bool) -> dict:
     """Uma transação; com dry_run, desfeita no fim (inclusive a linha de cycling_sync_run)."""
     timestamps = sorted(t for t in (pdc.timestamp, infrastructure.timestamp) if t is not None)
     osm_timestamp = timestamps[0] if timestamps else None
@@ -271,12 +294,12 @@ def sync(conn, pdc: OsmData, infrastructure: OsmData, triggered_by: str, dry_run
             with_relation = sum(1 for *_, rel_id in catalog if rel_id is not None)
             if len(known) < with_relation * MIN_RELATIONS_SHARE:
                 raise RuntimeError(
-                    f"Overpass trouxe {len(known)} das {with_relation} relações do PDC conhecidas: resposta incompleta, nada foi gravado."
+                    f"O OSM trouxe {len(known)} das {with_relation} relações do PDC conhecidas: dado incompleto, nada foi gravado."
                 )
 
             cur.execute(
                 "insert into cycling_sync_run (kind, source_ref, triggered_by) values ('osm', %s, %s) returning id",
-                (f"overpass, OSM de {osm_timestamp or 'data desconhecida'}", triggered_by),
+                (f"{source}, OSM de {osm_timestamp or 'data desconhecida'}", triggered_by),
             )
             (run_id,) = cur.fetchone()
 
@@ -418,7 +441,7 @@ def heartbeat(status: str, message: str) -> None:
         pass
 
 
-def run(snapshot: str | None, dry_run: bool, only_collect: bool = False) -> dict | None:
+def run(snapshot: str | None, dry_run: bool, only_collect: bool = False, pbf: Path | None = None, origem: str = GEOFABRIK_URL) -> dict | None:
     environment = _required("ENVIRONMENT")
     if environment not in ("production", "staging"):
         raise SystemExit(f"ENVIRONMENT inválido: {environment}")
@@ -428,10 +451,16 @@ def run(snapshot: str | None, dry_run: bool, only_collect: bool = False) -> dict
     prefix = snapshot or f"{environment}/{datetime.now(timezone.utc):%Y-%m-%d}/{secrets.token_hex(4)}"
     log(f"{'Aplicando o retrato' if snapshot else 'Coleta'} {prefix}{' (dry run)' if dry_run else ''}{'' if r2 else ' (sem R2)'}")
 
-    # Já coletado (e conferido logo abaixo): desta vez sem Overpass.
-    manifest, pieces = ler_snapshot(prefix) if snapshot else coletar(prefix, r2)
+    if snapshot:
+        # Já coletado (e conferido logo abaixo): desta vez sem extrato.
+        manifest, pieces = ler_snapshot(prefix)
+    elif pbf:
+        manifest, pieces = coletar(prefix, r2, pbf, origem)
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest, pieces = coletar(prefix, r2, baixar(Path(tmp) / "extrato.osm.pbf", origem), origem)
 
-    # 4. Veio tudo, e é recente? Senão, nada é gravado.
+    # Veio tudo, e é recente? Senão, nada é gravado.
     problems = manifest_problems(manifest)
     if problems:
         raise RuntimeError(f"Dados incompletos ou velhos, nada foi gravado: {'; '.join(problems)}")
@@ -440,10 +469,11 @@ def run(snapshot: str | None, dry_run: bool, only_collect: bool = False) -> dict
         print("::" + json.dumps({"outputs": {"snapshot": prefix}}) + "::", flush=True)
         return None
 
-    # 5. Uma transação. Os pedaços são [relações, ...vias do PDC, ...pedaços da infraestrutura].
-    n_pdc = 1 + len(manifest["pdcWays"])
+    # Uma transação. Os pedaços são [relações, ...vias do PDC, ...pedaços da infraestrutura].
+    n_pdc = 1 + len(manifest.pdc_ways)
+    source = "geofabrik" if manifest.extrato else "overpass"
     with db.connect() as conn:
-        summary = sync(conn, merge_osm(pieces[:n_pdc]), merge_osm(pieces[n_pdc:]), f"coletor {prefix}", dry_run)
+        summary = sync(conn, merge_osm(pieces[:n_pdc]), merge_osm(pieces[n_pdc:]), source, f"coletor {prefix}", dry_run)
     if r2:
         r2.put_json(f"{prefix}/resumo.json", {"dryRun": dry_run, **summary})
     log(f"{'Dry run: nada foi gravado. ' if dry_run else ''}{json.dumps(summary, ensure_ascii=False)}")
@@ -453,12 +483,14 @@ def run(snapshot: str | None, dry_run: bool, only_collect: bool = False) -> dict
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m ingest.osm_ciclovias")
     parser.add_argument("--snapshot", help="prefixo de um retrato já no lago (ambiente/AAAA-MM-DD/xxxxxxxx); vazio = coletar")
+    parser.add_argument("--pbf", type=Path, help="extrato .osm.pbf já baixado; vazio = baixar o da Geofabrik")
+    parser.add_argument("--origem", default=GEOFABRIK_URL, help="de onde veio o extrato (vai para o manifesto)")
     parser.add_argument("--dry-run", action="store_true", help="desfaz a transação no fim (também DRY_RUN=true)")
-    parser.add_argument("--so-coletar", action="store_true", help="só coleta e confere; grava depois com --snapshot")
+    parser.add_argument("--so-coletar", action="store_true", help="só extrai e confere; grava depois com --snapshot")
     args = parser.parse_args()
     dry_run = args.dry_run or os.environ.get("DRY_RUN") == "true"
     try:
-        run(args.snapshot, dry_run, args.so_coletar)
+        run(args.snapshot, dry_run, args.so_coletar, args.pbf, args.origem)
         if args.so_coletar:
             return 0  # o sucesso (ou não) da sincronização é avisado pelo passo que grava
     except BaseException as error:

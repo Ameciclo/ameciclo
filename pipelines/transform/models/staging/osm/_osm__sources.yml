@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: osm
+    schema: raw
+    description: Carregado pelo fluxo osm-lugares a partir do lago (respostas do Overpass guardadas como vieram).
+    tables:
+      - name: osm_lugares
+        description: >
+          Um elemento do Overpass por linha (só a última carga de cada camada): camada (bicicletarios ou estacoes) e o
+          elemento em jsonb, sem nenhuma conversão.

@@ -2,75 +2,292 @@ id: prefeitura-ruas
 namespace: ameciclo.pipelines
 description: |
   Trechos de logradouros do Recife (Prefeitura) em street_segment: extensão e traçado das vias do ranking de vias
-  inseguras. O arquivo quase não muda: roda à mão. validar baixa, guarda no lago (raw/prefeitura/ruas/) e relata;
-  carregar substitui a tabela numa transação. Código: ingest/ruas_pcr.py.
+  inseguras. Mesmo caminho do DATASUS: baixa (plugin HTTP) -> confere o formato (JSON Schema) -> lago -> raw ->
+  dbt (staging, view de publicação e testes) -> publica numa transação. Teste falhou = nada é publicado.
+  Roda sozinho quando o arquivo muda (gatilho "mudou", pelo ETag); à mão, dry_run=true faz tudo menos publicar.
 labels:
   fonte: prefeitura
+
+concurrency:
+  limit: 1
+  behavior: QUEUE
 
 inputs:
   - id: url
     type: STRING
-    defaults: https://raw.githubusercontent.com/Ameciclo/atlas/dev/packages/database/seed-data/pcr_streets/trechos-de-logradouros.geojson
-    description: O GeoJSON "Trechos de Logradouros"
+    required: false
+    description: Outro endereço para o GeoJSON "Trechos de Logradouros" (vazio = o de sempre, em variables.url)
   - id: dry_run
     type: BOOL
-    defaults: true
-    description: Só valida, sem gravar
+    defaults: false
+    description: Baixa, carrega e testa, mas não publica
+  - id: forcar
+    type: BOOL
+    defaults: false
+    description: Carregar no raw de novo mesmo que este arquivo já esteja no banco
 
 # Todo passo leva o mesmo container, a rede do banco, o lago e a conexão (usuário restrito pipeline; ver
-# sql/permissoes.sql). Este Kestra é de staging: grava só no banco de staging (ENVIRONMENT=staging).
+# sql/permissoes.sql). Este Kestra é de staging: grava só no banco de staging.
 variables:
   imagem: python:3.12-slim
+  url: https://raw.githubusercontent.com/Ameciclo/atlas/dev/packages/database/seed-data/pcr_streets/trechos-de-logradouros.geojson
 
 tasks:
+  - id: baixar
+    type: io.kestra.plugin.core.http.Download
+    uri: "{{ inputs.url ?? vars.url }}"
+    retry:
+      type: constant
+      interval: PT1M
+      maxAttempts: 3
+
+  # Se a Prefeitura mudar o formato (renomear uma coluna, trocar a geometria), para aqui, dizendo o quê e onde, antes
+  # de mexer no lago ou no banco.
   - id: validar
-    type: io.kestra.plugin.scripts.python.Commands
+    description: Confere o formato do GeoJSON antes de qualquer coisa.
+    type: io.kestra.plugin.serdes.json.ValidateJsonSchema
+    from: "{{ outputs.baixar.uri }}"
+    schema: |
+      {
+        "type": "object",
+        "required": ["type", "features"],
+        "properties": {
+          "type": {"const": "FeatureCollection"},
+          "features": {
+            "type": "array",
+            "minItems": 1000,
+            "items": {
+              "type": "object",
+              "required": ["properties", "geometry"],
+              "properties": {
+                "properties": {
+                  "type": "object",
+                  "required": ["OBJECTID", "CLOGRACODI", "NLOGRACONC", "NLGPAVOFIC", "INDPAV", "DB2GSE.Sde"]
+                },
+                "geometry": {"type": "object", "required": ["type", "coordinates"]}
+              }
+            }
+          }
+        }
+      }
+
+  - id: obter
+    description: Guarda o arquivo no lago (raw/prefeitura/ruas/trechos/); igual ao último = nada muda.
+    type: io.kestra.plugin.scripts.python.Script
     containerImage: "{{ vars.imagem }}"
     taskRunner:
       type: io.kestra.plugin.scripts.runner.docker.Docker
-      networkMode: "{{ envs.docker_network }}"
       volumes:
         - "{{ envs.lake_volume }}:/var/lib/pipelines/lake"
     namespaceFiles:
       enabled: true
+    inputFiles:
+      trechos-de-logradouros.geojson: "{{ outputs.baixar.uri }}"
+    dependencies: [kestra==2.0.0]
     env:
       LAKE_DIR: /var/lib/pipelines/lake
-      ENVIRONMENT: staging
-      PGHOST: "{{ envs.pghost }}"
-      PGPORT: "{{ envs.pgport }}"
-      PGUSER: "{{ envs.pguser }}"
-      PGDATABASE: "{{ envs.pgdatabase }}"
-      PGSSLMODE: "{{ envs.pgsslmode }}"
-      PGPASSWORD: "{{ secret('PGPASSWORD') }}"
-    dependencies: ["psycopg[binary]==3.3.9"]
-    commands:
-      - python -m ingest.ruas_pcr --dry-run --url "{{ inputs.url }}"
+      URL: "{{ inputs.url ?? vars.url }}"
+    script: |
+      import os
+      from pathlib import Path
+
+      from kestra import Kestra
+
+      from ingest import lake
+
+      log = Kestra.logger()
+      arquivo = Path("trechos-de-logradouros.geojson")
+      entrada, novo = lake.put("prefeitura.ruas", "trechos", arquivo, os.environ["URL"])
+      log.info(f"{'arquivo novo' if novo else 'igual ao anterior'} ({arquivo.stat().st_size // 1024} KB) -> {entrada.arquivo}")
+      Kestra.outputs({"situacao": "novo" if novo else "igual", "arquivo": entrada.arquivo, "sha256": entrada.sha256})
 
   - id: carregar
-    runIf: "{{ not inputs.dry_run }}"
-    type: io.kestra.plugin.scripts.python.Commands
+    description: Lago -> raw.prefeitura_ruas (uma linha por feature, como veio) numa transação; se já está no banco, pula.
+    type: io.kestra.plugin.scripts.python.Script
     containerImage: "{{ vars.imagem }}"
     taskRunner:
       type: io.kestra.plugin.scripts.runner.docker.Docker
       networkMode: "{{ envs.docker_network }}"
       volumes:
-        - "{{ envs.lake_volume }}:/var/lib/pipelines/lake"
-    namespaceFiles:
-      enabled: true
+        - "{{ envs.lake_volume }}:/var/lib/pipelines/lake:ro"
     env:
       LAKE_DIR: /var/lib/pipelines/lake
-      ENVIRONMENT: staging
       PGHOST: "{{ envs.pghost }}"
       PGPORT: "{{ envs.pgport }}"
       PGUSER: "{{ envs.pguser }}"
       PGDATABASE: "{{ envs.pgdatabase }}"
       PGSSLMODE: "{{ envs.pgsslmode }}"
       PGPASSWORD: "{{ secret('PGPASSWORD') }}"
-    dependencies: ["psycopg[binary]==3.3.9"]
+      FORCAR: "{{ inputs.forcar }}"
+      ARQUIVO: "{{ outputs.obter.vars.arquivo }}"
+      SHA256: "{{ outputs.obter.vars.sha256 }}"
+    dependencies: ["psycopg[binary]==3.3.9", kestra==2.0.0]
+    script: |
+      import json
+      import os
+      from pathlib import Path
+
+      import psycopg
+      from kestra import Kestra
+
+      FONTE, PARTICAO = "prefeitura.ruas", "trechos"
+      TABELA = "raw.prefeitura_ruas"
+
+      log = Kestra.logger()
+      arquivo, sha256 = os.environ["ARQUIVO"], os.environ["SHA256"]
+      caminho = Path(os.environ["LAKE_DIR"]) / arquivo
+
+
+      def fechar_carga(conn, carga: int, status: str, linhas: int | None = None) -> None:
+          conn.execute(
+              """update meta.carga set status = %s, linhas = coalesce(%s, linhas),
+                 carregada_em = case when %s = 'carregada' then now() else carregada_em end where id = %s""",
+              (status, linhas, status, carga),
+          )
+          conn.commit()
+
+
+      with psycopg.connect() as conn:
+          with conn.cursor() as cur:
+              # Este mesmo arquivo já entrou no banco (carregado ou publicado)? Então não há o que fazer.
+              cur.execute(
+                  """select sha256 from meta.carga where fonte = %s and particao = %s and status in ('carregada', 'publicada')
+                     order by iniciada_em desc limit 1""",
+                  (FONTE, PARTICAO),
+              )
+              ultimo = cur.fetchone()
+              if os.environ.get("FORCAR") != "true" and ultimo is not None and ultimo[0] == sha256:
+                  log.info(f"este arquivo ({sha256[:12]}) já está no banco; nada a carregar")
+                  Kestra.outputs({"situacao": "ja_carregado", "linhas": 0})
+                  raise SystemExit(0)
+              cur.execute(
+                  "insert into meta.carga (fonte, particao, arquivo, sha256) values (%s, %s, %s, %s) returning id",
+                  (FONTE, PARTICAO, arquivo, sha256),
+              )
+              (carga,) = cur.fetchone()
+          conn.commit()
+          log.info(f"carga {carga} de {arquivo}")
+
+          try:
+              features = json.loads(caminho.read_text())["features"]
+              with conn.cursor() as cur:
+                  cur.execute(
+                      f"""create table if not exists {TABELA} (
+                            _carga bigint not null, _linha integer not null, propriedades jsonb, geometria jsonb)"""
+                  )
+                  # O raw guarda só a última carga; as anteriores continuam no lago.
+                  cur.execute(f"delete from {TABELA}")
+                  with cur.copy(f"copy {TABELA} (_carga, _linha, propriedades, geometria) from stdin") as copy:
+                      for linha, feature in enumerate(features, start=1):
+                          # Como veio: limpar e converter é trabalho do staging do dbt.
+                          copy.write_row([carga, linha, json.dumps(feature.get("properties")), json.dumps(feature.get("geometry"))])
+              conn.commit()
+          except Exception:
+              conn.rollback()
+              fechar_carga(conn, carga, "falhou")
+              log.exception(f"carga {carga} falhou; nada mudou no raw")
+              raise
+          fechar_carga(conn, carga, "carregada", len(features))
+
+      log.info(f"{len(features)} trechos em {TABELA} (carga {carga})")
+      Kestra.outputs({"situacao": "carregado", "carga": carga, "linhas": len(features)})
+      Kestra.counter("linhas_carregadas", len(features), {})
+
+  - id: transformar
+    description: Staging + testes + a view de publicação (e a conferência com a tabela do Drizzle). Teste falhou = não publica.
+    type: io.kestra.plugin.dbt.cli.DbtCLI
+    containerImage: "{{ vars.imagem }}"
+    taskRunner:
+      type: io.kestra.plugin.scripts.runner.docker.Docker
+      networkMode: "{{ envs.docker_network }}"
+    namespaceFiles:
+      enabled: true
+    env:
+      PGHOST: "{{ envs.pghost }}"
+      PGPORT: "{{ envs.pgport }}"
+      PGUSER: "{{ envs.pguser }}"
+      PGDATABASE: "{{ envs.pgdatabase }}"
+      PGSSLMODE: "{{ envs.pgsslmode }}"
+      PGPASSWORD: "{{ secret('PGPASSWORD') }}"
+    projectDir: transform
+    beforeCommands:
+      - pip install --quiet --no-cache-dir dbt-core==1.12.7 dbt-postgres==1.11.0
     commands:
-      - python -m ingest.ruas_pcr --url "{{ inputs.url }}"
+      - dbt build --select source:prefeitura+ --exclude-resource-type exposure --profiles-dir transform
+
+  - id: publicar
+    description: Numa transação, troca public.street_segment pela view do dbt e marca a carga como publicada.
+    runIf: "{{ not inputs.dry_run }}"
+    # Como no datasus-publicar: só SQL, pelo psql, com --single-transaction (qualquer erro desfaz tudo).
+    type: io.kestra.plugin.scripts.shell.Commands
+    containerImage: postgres:17-alpine
+    taskRunner:
+      type: io.kestra.plugin.scripts.runner.docker.Docker
+      networkMode: "{{ envs.docker_network }}"
+    env:
+      PGHOST: "{{ envs.pghost }}"
+      PGPORT: "{{ envs.pgport }}"
+      PGUSER: "{{ envs.pguser }}"
+      PGDATABASE: "{{ envs.pgdatabase }}"
+      PGSSLMODE: "{{ envs.pgsslmode }}"
+      PGPASSWORD: "{{ secret('PGPASSWORD') }}"
+    inputFiles:
+      publicar.sql: |
+        -- Só publica se houver carga nova esperando (status 'carregada' em meta.carga).
+        create temp table pendente on commit drop as
+          select id from meta.carga where fonte = 'prefeitura.ruas' and status = 'carregada';
+        create temp table antes on commit drop as select count(*) as linhas from public.street_segment;
+
+        do $$
+        declare colunas text;
+        begin
+          if exists (select from pendente) then
+            select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into colunas
+              from information_schema.columns where table_schema = 'publicacao' and table_name = 'street_segment';
+            delete from public.street_segment;
+            execute format('insert into public.street_segment (%1$s) select %1$s from publicacao.street_segment', colunas);
+            update meta.carga set status = 'publicada', publicada_em = now() where id in (select id from pendente);
+          end if;
+        end $$;
+
+        select '::' || json_build_object('outputs', json_build_object(
+                 'publicado', exists (select from pendente),
+                 'antes', (select linhas from antes),
+                 'depois', (select count(*) from public.street_segment)
+               ))::text || '::';
+    commands:
+      - psql -X --quiet --no-align --tuples-only -v ON_ERROR_STOP=1 --single-transaction -f publicar.sql
+
+  - id: lembrar
+    description: Guarda o ETag do arquivo publicado; o gatilho só dispara de novo quando ele mudar.
+    runIf: "{{ not inputs.dry_run and inputs.url is empty }}"
+    type: io.kestra.plugin.core.kv.Set
+    key: prefeitura_ruas_etag
+    value: "{{ outputs.baixar.headers.etag[0] ?? '' }}"
+
+outputs:
+  - id: arquivo
+    type: STRING
+    description: novo ou igual (ao último do lago)
+    value: "{{ outputs.obter.vars.situacao }}"
+  - id: carga
+    type: STRING
+    description: carregado ou ja_carregado
+    value: "{{ outputs.carregar.vars.situacao }}"
+  - id: trechos
+    type: INT
+    description: linhas em street_segment depois (0 = não publicou, ex. dry_run)
+    value: "{{ outputs.publicar.vars.depois ?? 0 }}"
 
 triggers:
+  # A cada 12 horas pergunta (HEAD, sem baixar) pelo ETag do arquivo; dispara só se for diferente do último publicado.
+  # A primeira vez sempre dispara (não há ETag guardado); se o arquivo for o mesmo do banco, nada muda.
+  - id: mudou
+    type: io.kestra.plugin.core.http.Trigger
+    uri: "{{ vars.url }}"
+    method: HEAD
+    interval: PT12H
+    responseCondition: "{{ response.statusCode == 200 and response.headers.etag[0] != kv('prefeitura_ruas_etag', errorOnMissing=false) }}"
   # Ferramenta no servidor MCP do Kestra (Administration → MCP Servers → default): um agente de IA pode rodar este
   # fluxo, com as mesmas entradas. Grava só no banco de staging.
   - id: mcp
@@ -78,8 +295,8 @@ triggers:
     toolName: prefeitura_ruas
     title: Malha viária do Recife (Prefeitura)
     toolDescription: >-
-      Baixa o GeoJSON dos trechos de logradouros da Prefeitura do Recife (url) e substitui street_segment no banco de
-      staging. Com dry_run=true só valida o arquivo.
+      Baixa o GeoJSON dos trechos de logradouros da Prefeitura do Recife, confere, passa pelo dbt (com testes) e
+      substitui street_segment no banco de staging. Com dry_run=true faz tudo menos publicar.
     annotations:
       readOnly: false
       destructive: true

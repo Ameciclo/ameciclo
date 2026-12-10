@@ -71,19 +71,28 @@ anos. O Kestra guarda o que já viu; na primeira vez, todos os arquivos contam c
 vez (ano que já está no banco não é recarregado). Editar o fluxo não zera esse estado. Para refazer anos, rode o
 fluxo à mão com `inicio`, `fim` e `forcar`.
 
-## Os outros fluxos (Dagu de produção, `ops/dagu/dags`)
+## Os outros fluxos
 
-Em Python, em `ingest/`, portados dos scripts em TypeScript com o mesmo comportamento. Ainda gravam direto nas
-tabelas do Drizzle (sem raw nem dbt), com o usuário admin do ALVO escolhido:
-
-| Fluxo | Módulo | O que faz |
+| Fluxo | Tabelas do Drizzle | Como |
 |---|---|---|
-| `osm-ciclovias` | `ingest.osm_ciclovias` | coleta a infraestrutura cicloviária no Overpass em pedaços, confere e sincroniza `cycling_way` e os vínculos com o PDC; `--snapshot` reaplica um retrato do lago |
-| `osm-estacionamentos` | `ingest.osm_lugares` | substitui `bicycle_rack` e `bike_share_station` |
-| `prefeitura-ruas` | `ingest.ruas_pcr` | substitui `street_segment` com o GeoJSON da Prefeitura |
+| `prefeitura-ruas` | `street_segment` | o mesmo caminho do DATASUS: plugin HTTP baixa → JSON Schema confere o formato → lago → `raw.prefeitura_ruas` → dbt (`stg_prefeitura__trechos`, `publicacao.street_segment` e testes) → `psql` troca a tabela. Dispara sozinho quando o arquivo muda (gatilho HTTP pelo ETag, guardado no KV pelo passo `lembrar`) |
+| `osm-lugares` | `bicycle_rack`, `bike_share_station` | o mesmo caminho: duas consultas ao Overpass pelo plugin HTTP (até 8 tentativas, alternando entre duas instâncias) → JSON Schema (resposta completa, sem `remark`, com o mínimo de pontos) → lago → `raw.osm_lugares` → dbt (`stg_osm__lugares`, duas views de publicação e testes) → `psql`. Todo dia 2 |
+| `osm-ciclovias` | `cycling_way` e vínculos com o PDC | o extrato diário do Nordeste da Geofabrik (~450 MB, pelo plugin HTTP) → `ingest/osm.py` lê com o osmium as relações do PDC, as vias delas e as vias com infraestrutura na RMR (~15 s, 0,5 GB) → lago → `ingest/osm_ciclovias.py` confere e sincroniza (mantém ids, vínculos e histórico de removidas, o que não cabe no "apaga e insere" do dbt). Os retratos do lago e o manifesto são lidos com modelos pydantic: arquivo fora do formato é erro, não dado pela metade. O resumo vira saídas e métricas do Kestra; `snapshot` reaplica um retrato do lago (inclusive os antigos, do Overpass). Toda terça |
 
-As respostas do Overpass e os arquivos baixados ficam no lago (`raw/osm/...`, `raw/prefeitura/...`). Testes:
-`uv run pytest`.
+Nos dois primeiros, as regras de conversão que estavam em Python agora são SQL no dbt, com os mesmos casos como
+testes unitários (`unit_tests` nos `.yml` dos modelos). Conferido nos dados reais: a view de `street_segment` deu
+as mesmas 10.226 linhas que o importador antigo (geometria byte a byte), e as de bicicletários e estações deram os
+mesmos 601 e 85 pontos, campo a campo, sobre as mesmas respostas do Overpass. O extrato da Geofabrik deu as mesmas
+236 relações, 3.558 vias do PDC e 1.664 de infraestrutura que o Overpass horas antes (só 2 geometrias diferentes,
+editadas no OSM entre um e outro), e a sincronização em dry run, os mesmos números.
+
+Testes do dbt usados na publicação (em `transform/tests/generic/`):
+- `igual_ao_drizzle`: a view tem as colunas e os tipos da tabela do Drizzle (inclusive tipo e SRID da geometria);
+- `nao_encolhe`: a view não tem menos de 80% das linhas que a tabela tem hoje (fonte cortada). Se a redução for
+  real, confira e publique uma vez à mão (`psql` com o mesmo SQL do passo `publicar`);
+- `minimo_de_linhas`: piso absoluto (50 bicicletários, 10 estações).
+
+Testes do Python: `uv run pytest`.
 
 ## Os passos
 
@@ -120,6 +129,15 @@ Os passos:
    estão esperando. Não usa o plugin JDBC do Kestra porque todas as versões dele avisam de propriedades obsoletas.
 
 Os passos registram logs com nível, saídas (aba Outputs) e métricas (aba Metrics) pela biblioteca `kestra`.
+
+O fluxo **dados-reprovados** abre uma issue no GitHub quando um teste do dbt reprova os dados de `datasus-publicar`,
+`prefeitura-ruas` ou `osm-lugares` (com o nome de cada teste e o link da execução), ou comenta na issue aberta daquele
+fluxo. Falha que não é de teste (banco, rede) não abre issue. Precisa de `SECRET_GITHUB_TOKEN` no servidor: um token
+fine-grained só do repositório `Ameciclo/ameciclo`, com Issues: read and write, em base64.
+
+O fluxo **limpeza** roda todo domingo: apaga execuções terminadas há mais de 30 dias (com logs, métricas e arquivos),
+logs de gatilhos com mais de 30 dias e as versões antigas das chaves do KV Store (cada leitura do gatilho do FTP grava
+uma versão nova; fica só a última).
 
 O fluxo **alertas** avisa no Telegram quando qualquer execução do namespace termina com falha ou aviso. Precisa de
 `SECRET_TELEGRAM_TOKEN` (o token em base64) e `ENV_TELEGRAM_CHAT` (o ID do grupo) no servidor do Kestra; no
@@ -168,6 +186,8 @@ Variáveis do app:
 - **O lago:** `ENV_LAKE_VOLUME`, um volume do Docker que os passos montam em `/var/lib/pipelines/lake`.
 - **A senha do usuário `pipeline`:** `SECRET_PGPASSWORD`, em base64, como o Kestra exige para segredos
   (no fluxo, `secret('PGPASSWORD')`).
+- **Avisos:** `SECRET_TELEGRAM_TOKEN` e `ENV_TELEGRAM_CHAT` (fluxo `alertas`); `SECRET_GITHUB_TOKEN` (fluxo
+  `dados-reprovados`).
 
 Volume do app: `/app/storage`.
 

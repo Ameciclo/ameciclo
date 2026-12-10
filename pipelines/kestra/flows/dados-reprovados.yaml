@@ -1,0 +1,86 @@
+id: dados-reprovados
+namespace: ameciclo.pipelines
+description: |
+  Quando um teste do dbt reprova os dados (o passo "transformar" de um fluxo falha com um teste em FAIL), abre uma
+  issue no GitHub com os testes que falharam e o link da execução; se já houver uma issue aberta para aquele fluxo,
+  comenta nela. O Telegram (fluxo alertas) avisa de qualquer falha e some; a issue fica até alguém resolver o dado.
+  Falha que não é de teste (banco fora do ar, pip, rede) não abre issue: só o aviso do Telegram.
+
+  Precisa de SECRET_GITHUB_TOKEN no servidor: token do GitHub (fine-grained, só o repositório Ameciclo/ameciclo,
+  permissão Issues: read and write), em base64.
+labels:
+  tipo: monitoramento
+
+variables:
+  repositorio: Ameciclo/ameciclo
+  titulo: "Dados reprovados: {{ trigger.flowId }}"
+
+tasks:
+  # Os erros do passo transformar daquela execução (o DbtCLI loga cada teste que falhou como ERROR).
+  - id: erros
+    type: io.kestra.plugin.kestra.logs.Fetch
+    namespace: "{{ trigger.namespace }}"
+    flowId: "{{ trigger.flowId }}"
+    executionId: "{{ trigger.executionId }}"
+    tasksId: [transformar]
+    level: ERROR
+
+  - id: json
+    type: io.kestra.plugin.serdes.json.IonToJson
+    from: "{{ outputs.erros.uri }}"
+    newLine: false
+
+  # O DbtCLI loga cada teste reprovado como "... [Type: LogTestResult] 6 of 8 FAIL 1 <teste> ...": fica só o nome.
+  # Vazio = a falha não foi de teste.
+  - id: testes
+    type: io.kestra.plugin.core.output.OutputValues
+    values:
+      nomes: "{{ read(outputs.json.uri) | jq('[.[].message | select(test(\"LogTestResult\")) | select(test(\" FAIL [0-9]+ \")) | capture(\" FAIL [0-9]+ (?<teste>[^ ]+)\").teste] | unique | join(\", \")') | first }}"
+
+  - id: existente
+    runIf: "{{ outputs.testes.values.nomes is not empty }}"
+    type: io.kestra.plugin.github.issues.Search
+    oauthToken: "{{ secret('GITHUB_TOKEN') }}"
+    query: "repo:{{ vars.repositorio }} is:issue is:open in:title \"{{ render(vars.titulo) }}\""
+    fetchType: FETCH_ONE
+
+  - id: abrir
+    runIf: "{{ outputs.testes.values.nomes is not empty and (outputs.existente.size ?? 0) == 0 }}"
+    type: io.kestra.plugin.github.issues.Create
+    oauthToken: "{{ secret('GITHUB_TOKEN') }}"
+    repository: "{{ vars.repositorio }}"
+    title: "{{ render(vars.titulo) }}"
+    body: |
+      O dbt reprovou os dados do fluxo `{{ trigger.flowId }}` (Kestra de staging) e **nada foi publicado**: o site
+      continua com os dados anteriores.
+
+      Testes que falharam:
+      {% for teste in outputs.testes.values.nomes | split(', ') %}
+      - `{{ teste }}`
+      {% endfor %}
+
+      Execução: {{ kestra.url }}ui/main/executions/{{ trigger.namespace }}/{{ trigger.flowId }}/{{ trigger.executionId }}
+
+      Cada teste está em `pipelines/transform/tests/` ou nos `.yml` dos modelos; `dbt build --select <teste>` mostra as
+      linhas reprovadas. Corrigido o dado (ou a regra), rode o fluxo de novo e feche esta issue.
+
+  - id: comentar
+    runIf: "{{ outputs.testes.values.nomes is not empty and (outputs.existente.size ?? 0) > 0 }}"
+    type: io.kestra.plugin.github.issues.Comment
+    oauthToken: "{{ secret('GITHUB_TOKEN') }}"
+    repository: "{{ vars.repositorio }}"
+    issueNumber: "{{ outputs.existente.row.number ?? 0 }}"
+    body: |
+      Reprovado de novo em {{ trigger.executionId }}:
+      {% for teste in outputs.testes.values.nomes | split(', ') %}
+      - `{{ teste }}`
+      {% endfor %}
+
+      {{ kestra.url }}ui/main/executions/{{ trigger.namespace }}/{{ trigger.flowId }}/{{ trigger.executionId }}
+
+triggers:
+  # Os fluxos que rodam o dbt.
+  - id: falhou
+    type: io.kestra.plugin.core.trigger.Flow
+    states: [FAILED]
+    when: "{{ flow.namespace == 'ameciclo.pipelines' and ['datasus-publicar', 'prefeitura-ruas', 'osm-lugares'] contains flow.id }}"

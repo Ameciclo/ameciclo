@@ -9,7 +9,7 @@ grant usage on schema public to pipeline;
 
 grant select, insert, delete on public.traffic_death to pipeline;
 
--- OSM e Prefeitura (ingest/osm_lugares.py, ingest/ruas_pcr.py): retratos substituídos por inteiro.
+-- OSM e Prefeitura (fluxos osm-lugares e prefeitura-ruas): retratos substituídos por inteiro.
 grant select, insert, delete on public.bicycle_rack, public.bike_share_station, public.street_segment to pipeline;
 
 -- Infraestrutura cicloviária (ingest/osm_ciclovias.py): sincroniza as vias e os vínculos com o PDC, sem criar
