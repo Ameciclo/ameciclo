@@ -107,30 +107,54 @@ function boxesOverlap(a: Box, b: Box): boolean {
 // Cenários e obstáculos
 // ---------------------------------------------------------------------------
 
-export type ScenarioId = "deserto" | "mata" | "cidade";
+export type ScenarioId = "caatinga" | "mata" | "cidade";
 
-type ObstacleKind = "cavalete" | "buraco" | "carro" | "galho" | "passaro" | "rampa";
+type ObstacleKind =
+  | "cavalete"
+  | "cone"
+  | "buraco"
+  | "espinho"
+  | "tatu"
+  | "tronco"
+  | "onca"
+  | "carro"
+  | "galho"
+  | "passaro"
+  | "rampa";
 
 /** Velocidade mínima p/ cada tipo começar a aparecer. */
 const OBSTACLE_MIN_SPEED: Record<ObstacleKind, number> = {
   cavalete: 6,
+  cone: 6.5,
   buraco: 6.5,
+  espinho: 6.5,
   rampa: 6.5,
+  tatu: 7,
   carro: 7,
   passaro: 7,
+  tronco: 7,
+  onca: 7.5,
   galho: 7.5,
 };
 
-/** Obstáculos de cada cenário e seus pesos (cidade = mais carros). */
+/**
+ * Obstáculos de cada cenário e seus pesos. A rampa fica em todos
+ * (é o gatilho do 360 acelerando).
+ */
 const SCENARIO_WEIGHTS: Record<ScenarioId, Partial<Record<ObstacleKind, number>>> = {
-  deserto: { cavalete: 30, buraco: 30, rampa: 22, passaro: 18 },
-  mata: { galho: 28, buraco: 28, rampa: 22, passaro: 22 },
-  cidade: { carro: 38, cavalete: 16, buraco: 16, rampa: 12, passaro: 18 },
+  caatinga: { espinho: 28, tatu: 26, passaro: 24, rampa: 14 },
+  mata: { buraco: 24, onca: 22, tronco: 18, passaro: 20, rampa: 16 },
+  cidade: { cone: 24, cavalete: 18, carro: 28, passaro: 18, rampa: 12 },
+};
+
+/** Obstáculos que correm ao encontro do ciclista (mais rápido que o mundo). */
+const OBSTACLE_EXTRA_SPEED: Partial<Record<ObstacleKind, number>> = {
+  onca: 2.5,
 };
 
 /** Fundo de cada cenário (parallax lento). */
 const SCENARIO_BACKDROPS: Record<ScenarioId, Array<{ key: BackdropSpriteKey; bottom: number }>> = {
-  deserto: [{ key: "cacto", bottom: 0 }],
+  caatinga: [{ key: "cacto", bottom: 0 }],
   mata: [{ key: "arvore", bottom: 0 }],
   cidade: [
     { key: "predioA", bottom: 0 },
@@ -146,10 +170,12 @@ interface Obstacle {
   w: number;
   h: number;
   boxes: Box[];
-  /** Quadros de animação (folhas balançando / asas batendo). */
+  /** Quadros de animação (asas, patas, folhas). */
   animated: boolean;
   /** Rampa já usada p/ saltar. */
   consumed: boolean;
+  /** Velocidade extra (obstáculos que correm ao encontro). */
+  extraSpeed: number;
 }
 
 interface BackdropItem {
@@ -258,14 +284,13 @@ export class NotFoundGame {
   // Sprites pré-renderizados
   private readonly img: Record<string, HTMLCanvasElement | HTMLCanvasElement[]>;
   private readonly glyphs: Record<string, HTMLCanvasElement>;
-  private readonly ground: HTMLCanvasElement;
 
   // Estado
   private state: CyclistState = "waiting";
   private rafId = 0;
   private lastTime = 0;
   private time = 0; // relógio do jogo (em quadros de 1/60s)
-  private scenario: ScenarioId = "deserto";
+  private scenario: ScenarioId = "caatinga";
   private baseSpeed = START_SPEED;
   private speed = START_SPEED;
   private distance = 0;
@@ -281,6 +306,11 @@ export class NotFoundGame {
   private forwardHeld = false;
   private rideFrame = 0;
 
+  // 360 no ar: salto grande da rampa girando o ciclista
+  private flipActive = false;
+  private flipAngle = 0;
+  private flipPerFrame = 0;
+
   private obstacles: Obstacle[] = [];
   private backdrops: BackdropItem[] = [];
   private backdropTimer = 60;
@@ -288,6 +318,8 @@ export class NotFoundGame {
   private cloudTimer = 100;
 
   private groundX = 0;
+  /** Textura do chão de cada cenário. */
+  private grounds: Record<ScenarioId, HTMLCanvasElement>;
 
   constructor(canvas: HTMLCanvasElement, callbacks: NotFoundGameCallbacks = {}) {
     this.canvas = canvas;
@@ -309,7 +341,12 @@ export class NotFoundGame {
       wheelie: SPRITES.ciclistaWheelie.map((s) => renderGrid(s.grid, FG_COLOR)),
       crash: renderGrid(SPRITES.ciclistaCrash.grid, FG_COLOR),
       cavalete: renderGrid(SPRITES.cavalete.grid, FG_COLOR),
+      cone: renderGrid(SPRITES.cone.grid, FG_COLOR),
       buraco: renderGrid(SPRITES.buraco.grid, FG_COLOR),
+      espinho: renderGrid(SPRITES.espinho.grid, FG_COLOR),
+      tatu: SPRITES.tatu.map((s) => renderGrid(s.grid, FG_COLOR)),
+      tronco: renderGrid(SPRITES.tronco.grid, FG_COLOR),
+      onca: SPRITES.onca.map((s) => renderGrid(s.grid, FG_COLOR)),
       carro: renderGrid(SPRITES.carro.grid, FG_COLOR),
       galho: SPRITES.galho.map((s) => renderGrid(s.grid, FG_COLOR)),
       passaro: SPRITES.passaro.map((s) => renderGrid(s.grid, FG_COLOR)),
@@ -325,7 +362,11 @@ export class NotFoundGame {
     for (const [ch, pattern] of Object.entries(DIGITS)) {
       this.glyphs[ch] = renderGlyph(pattern, 2, FG_COLOR);
     }
-    this.ground = this.buildGround();
+    this.grounds = {
+      caatinga: this.buildGround("caatinga"),
+      mata: this.buildGround("barro"),
+      cidade: this.buildGround("asfalto"),
+    };
 
     try {
       this.highScore = Number(localStorage.getItem(HI_STORAGE_KEY) ?? 0) || 0;
@@ -402,6 +443,8 @@ export class NotFoundGame {
     this.score = 0;
     this.vy = 0;
     this.speedDrop = false;
+    this.flipActive = false;
+    this.flipAngle = 0;
     this.obstacles = [];
     this.flashTimer = 0;
     this.sfx.press();
@@ -473,11 +516,16 @@ export class NotFoundGame {
       const g = GRAVITY * (this.speedDrop ? SPEED_DROP_COEFFICIENT : 1);
       this.vy += g * dt;
       this.groundOffset += this.vy * dt;
+      if (this.flipActive) {
+        this.flipAngle += this.flipPerFrame * dt;
+      }
       if (this.groundOffset >= 0) {
         // Pousou
         this.groundOffset = 0;
         this.vy = 0;
         this.speedDrop = false;
+        this.flipActive = false;
+        this.flipAngle = 0;
         this.state = this.duckHeld ? "ducking" : this.wheelieHeld ? "wheelie" : "riding";
       }
     }
@@ -488,7 +536,7 @@ export class NotFoundGame {
     }
 
     // Chão e nuvens
-    this.groundX = (this.groundX + this.speed * dt) % this.ground.width;
+    this.groundX = (this.groundX + this.speed * dt) % this.grounds[this.scenario].width;
     this.cloudTimer -= dt;
     if (this.cloudTimer <= 0) {
       this.clouds.push({ x: W + 20, y: 15 + Math.random() * 35 });
@@ -516,7 +564,7 @@ export class NotFoundGame {
     if (lastRight < W - minGap) {
       this.spawnObstacle();
     }
-    for (const o of this.obstacles) o.x -= this.speed * dt;
+    for (const o of this.obstacles) o.x -= (this.speed + o.extraSpeed) * dt;
     this.obstacles = this.obstacles.filter((o) => o.x + o.w > -20);
 
     // Rampas: encostar dispara o salto (grande se estiver rápido).
@@ -578,11 +626,17 @@ export class NotFoundGame {
       o.consumed = true;
       this.state = "jumping";
       this.jumpHeld = false;
-      // Rápido (acelerando): salto grande. Devagar: pulinho por cima.
-      this.vy =
-        this.speed >= RAMP_LAUNCH_MIN_SPEED
-          ? -(5.5 + Math.min(this.speed, 12) * 0.42)
-          : -(4 + this.speed * 0.2);
+      // Rápido (acelerando): salto grande girando 360. Devagar: pulinho.
+      if (this.speed >= RAMP_LAUNCH_MIN_SPEED) {
+        this.vy = -(5.5 + Math.min(this.speed, 12) * 0.42);
+        this.flipActive = true;
+        this.flipAngle = 0;
+        // gira exatamente uma volta durante o tempo de voo estimado
+        const flightFrames = (2 * -this.vy) / GRAVITY;
+        this.flipPerFrame = (Math.PI * 2) / Math.max(1, flightFrames);
+      } else {
+        this.vy = -(4 + this.speed * 0.2);
+      }
       this.sfx.ramp();
     }
   }
@@ -606,6 +660,8 @@ export class NotFoundGame {
 
   private crash(): void {
     this.state = "crashed";
+    this.flipActive = false;
+    this.flipAngle = 0;
     this.sfx.hit();
     if (this.score > this.highScore) {
       this.highScore = this.score;
@@ -622,8 +678,18 @@ export class NotFoundGame {
     switch (kind) {
       case "cavalete":
         return SPRITES.cavalete;
+      case "cone":
+        return SPRITES.cone;
       case "buraco":
         return SPRITES.buraco;
+      case "espinho":
+        return SPRITES.espinho;
+      case "tatu":
+        return SPRITES.tatu[0];
+      case "tronco":
+        return SPRITES.tronco;
+      case "onca":
+        return SPRITES.onca[0];
       case "carro":
         return SPRITES.carro;
       case "rampa":
@@ -681,15 +747,16 @@ export class NotFoundGame {
       w: g.w,
       h: g.h,
       boxes: boxesAt(sprite.boxes, 0, yTop),
-      animated: kind === "galho" || kind === "passaro",
+      animated: kind === "galho" || kind === "passaro" || kind === "onca" || kind === "tatu",
       consumed: false,
+      extraSpeed: OBSTACLE_EXTRA_SPEED[kind] ?? 0,
     });
   }
 
   // -- Desenho ----------------------------------------------------------------
 
-  /** Textura do chão: linha principal com lombadas + linha secundária. */
-  private buildGround(): HTMLCanvasElement {
+  /** Textura do chão de cada cenário (8px de altura, repetindo). */
+  private buildGround(style: "caatinga" | "barro" | "asfalto"): HTMLCanvasElement {
     const width = 1200;
     const c = document.createElement("canvas");
     c.width = width;
@@ -698,29 +765,60 @@ export class NotFoundGame {
     if (!ctx) return c;
     ctx.fillStyle = FG_COLOR;
     for (let x = 0; x < width; x++) {
-      const h = hash01(Math.floor(x / 3));
-      if (h > 0.55) {
-        ctx.fillRect(x, 1, 1, 1); // linha principal tracejada
-      }
-      if (h > 0.93) {
-        ctx.fillRect(x, 0, 1, 2); // lombada
-      }
-      if (h < 0.18) {
-        ctx.fillRect(x, 3, 1, 1); // pedrinhas
-        ctx.fillRect(x + 1, 3, 1, 1);
-      }
-      if (hash01(Math.floor(x / 4) + 500) > 0.75) {
-        ctx.fillRect(x, 6, 1, 1); // linha secundária
+      if (style === "caatinga") {
+        const h = hash01(Math.floor(x / 3));
+        if (h > 0.55) {
+          ctx.fillRect(x, 1, 1, 1); // linha principal tracejada
+        }
+        if (h > 0.93) {
+          ctx.fillRect(x, 0, 1, 2); // lombada
+        }
+        if (h < 0.18) {
+          ctx.fillRect(x, 3, 1, 1); // pedrinhas
+          ctx.fillRect(x + 1, 3, 1, 1);
+        }
+        if (hash01(Math.floor(x / 4) + 500) > 0.75) {
+          ctx.fillRect(x, 6, 1, 1); // linha secundária
+        }
+      } else if (style === "barro") {
+        // Barro batido: linha grossa e irregular com sulcos
+        const h = hash01(Math.floor(x / 2) + 700);
+        if (h > 0.3) {
+          ctx.fillRect(x, 1, 1, 1);
+        }
+        if (h > 0.55) {
+          ctx.fillRect(x, 2, 1, 1); // sobreposição grossa
+        }
+        if (h > 0.95) {
+          ctx.fillRect(x, 0, 1, 1); // torrões
+        }
+        if (h < 0.12) {
+          ctx.fillRect(x, 4, 1, 1); // sulcos
+          ctx.fillRect(x, 5, 1, 1);
+        }
+      } else {
+        // Asfalto: linha quase contínua com rachaduras e tiques de faixa
+        const h = hash01(Math.floor(x / 2) + 200);
+        if (h > 0.04) {
+          ctx.fillRect(x, 1, 1, 1);
+        } else {
+          ctx.fillRect(x, 2, 1, 1); // rachadura desloca a linha
+        }
+        const seg = Math.floor(x / 16);
+        if (seg % 2 === 0 && x % 16 < 9) {
+          ctx.fillRect(x, 5, 1, 1); // tiques de faixa de rolamento
+        }
       }
     }
     return c;
   }
 
   private drawGround(): void {
+    const ground = this.grounds[this.scenario];
     const x = -this.groundX;
-    this.ctx.drawImage(this.ground, x, GROUND_Y);
-    if (x + this.ground.width < W) {
-      this.ctx.drawImage(this.ground, x + this.ground.width, GROUND_Y);
+    this.ctx.drawImage(ground, x, GROUND_Y);
+    if (x + ground.width < W) {
+      this.ctx.drawImage(ground, x + ground.width, GROUND_Y);
     }
   }
 
@@ -755,8 +853,8 @@ export class NotFoundGame {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, W, H);
 
-    // Sol (só no deserto)
-    if (this.scenario === "deserto") {
+    // Sol (só na caatinga)
+    if (this.scenario === "caatinga") {
       ctx.drawImage(this.img.sol as HTMLCanvasElement, W - 110, 14);
     }
 
@@ -782,10 +880,20 @@ export class NotFoundGame {
       ctx.drawImage(frame, Math.round(o.x), Math.round(o.yTop));
     }
 
-    // Ciclista
+    // Ciclista (girando 360 durante o salto grande da rampa)
     const { img, sprite } = this.currentSprite();
     const cy = GROUND_Y + this.groundOffset - sprite.grid.h;
-    ctx.drawImage(img, CYCLIST_X, Math.round(cy));
+    if (this.flipActive) {
+      const cx = CYCLIST_X + sprite.grid.w / 2;
+      const cyc = cy + sprite.grid.h / 2;
+      ctx.save();
+      ctx.translate(cx, cyc);
+      ctx.rotate(this.flipAngle);
+      ctx.drawImage(img, -sprite.grid.w / 2, -sprite.grid.h / 2);
+      ctx.restore();
+    } else {
+      ctx.drawImage(img, CYCLIST_X, Math.round(cy));
+    }
 
     this.drawScore();
   }

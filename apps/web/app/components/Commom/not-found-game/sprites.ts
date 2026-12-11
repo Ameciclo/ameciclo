@@ -314,6 +314,142 @@ function cavalete(): Sprite {
   ]);
 }
 
+/** Cone de trânsito (cidade). */
+function cone(): Sprite {
+  const g = new PixelGrid(14, 16);
+
+  // Corpo cônico
+  for (let y = 2; y <= 12; y++) {
+    const half = Math.round((y - 2) * 0.45);
+    g.rect(6 - half, y, half * 2 + 1, 1);
+  }
+  // Faixas refletivas (recorte)
+  g.clearRect(4, 5, 6, 1);
+  g.clearRect(3, 8, 8, 1);
+  // Base
+  g.rect(1, 13, 12, 2);
+
+  return sprite(g, [
+    box(3, 4, 9, 10),
+  ]);
+}
+
+/** Espinho/mandacaru seco no chão (caatinga): pulo curto. */
+function espinho(): Sprite {
+  const g = new PixelGrid(26, 12);
+
+  const spikes: Array<[number, number]> = [
+    [4, 6],
+    [10, 9],
+    [15, 7],
+    [21, 10],
+  ];
+  for (const [cx, h] of spikes) {
+    for (let dy = 0; dy < h; dy++) {
+      const half = Math.round((h - 1 - dy) / 2);
+      g.rect(cx - half, 11 - dy, half * 2 + 1, 1);
+    }
+  }
+
+  return sprite(g, [
+    box(2, 3, 23, 9),
+  ]);
+}
+
+/** Tatu (caatinga): obstáculo baixo, pulinho resolve. */
+function tatu(phase: 0 | 1): Sprite {
+  const g = new PixelGrid(26, 14);
+
+  // Casco em cúpula
+  g.disc(13, 8, 5.5);
+  g.clearRect(0, 12, 26, 2);
+  // Faixas do casco
+  for (const x of [8, 13, 18]) {
+    for (let y = 4; y <= 11; y++) g.unset(x, y);
+    g.set(x, 4);
+  }
+  // Cabeça (voltada p/ a esquerda)
+  g.disc(3, 10, 2.5);
+  g.set(1, 10);
+  g.set(1, 11);
+  // Cauda
+  g.line(19, 8, 25, 6);
+  // Patinhas (2 quadros)
+  const legs = phase === 0 ? [6, 10, 17] : [8, 12, 19];
+  for (const x of legs) {
+    g.set(x, 12);
+    g.set(x, 13);
+  }
+
+  return sprite(g, [
+    box(1, 5, 22, 8),
+  ]);
+}
+
+/** Tronco de árvore caído (mata atlântica). */
+function tronco(): Sprite {
+  const g = new PixelGrid(34, 14);
+
+  // Corpo do tronco
+  g.rect(0, 4, 26, 10);
+  // Topo irregular
+  g.clearRect(3, 4, 3, 1);
+  g.clearRect(12, 4, 2, 1);
+  g.clearRect(20, 4, 2, 1);
+  // Textura da casca (riscos)
+  for (let x = 4; x < 24; x += 5) {
+    g.clearRect(x, 7 + (x % 6 === 0 ? 1 : 0), 2, 1);
+  }
+  // Anéis da ponta
+  g.disc(30, 9, 4.5);
+  g.ring(30, 9, 2.5);
+
+  return sprite(g, [
+    box(0, 4, 33, 10),
+  ]);
+}
+
+/** Onça (mata atlântica): corre ao encontro do ciclista (2 quadros). */
+function onca(phase: 0 | 1): Sprite {
+  const g = new PixelGrid(40, 18);
+
+  // Corpo
+  g.rect(10, 6, 18, 8);
+  g.disc(20, 9, 6);
+  // Cabeça (voltada p/ a esquerda)
+  g.disc(8, 8, 4);
+  g.set(5, 4);
+  g.set(6, 3);
+  g.set(9, 4);
+  g.set(10, 3); // orelhas
+  g.set(2, 8);
+  g.set(3, 9); // focinho
+  g.unset(6, 7); // olho
+  // Cauda
+  g.line(28, 7, 37, 3);
+  // Manchas
+  g.unset(15, 8);
+  g.unset(20, 11);
+  g.unset(24, 7);
+  g.unset(18, 12);
+  // Patas em galope (2 quadros)
+  if (phase === 0) {
+    g.line(11, 14, 9, 17);
+    g.line(25, 14, 27, 17);
+    g.line(16, 14, 17, 17);
+    g.line(21, 14, 20, 17);
+  } else {
+    g.line(11, 14, 13, 17);
+    g.line(25, 14, 23, 17);
+    g.line(16, 14, 15, 17);
+    g.line(21, 14, 22, 17);
+  }
+
+  return sprite(g, [
+    box(2, 3, 34, 14),
+  ]);
+}
+
 /** Buraco (asfalto esburacado). */
 function buraco(): Sprite {
   const g = new PixelGrid(30, 10);
@@ -635,7 +771,12 @@ export const SPRITES = {
   ciclistaWheelie: [cyclistWheelie(0), cyclistWheelie(1)],
   ciclistaCrash: cyclistCrash(),
   cavalete: cavalete(),
+  cone: cone(),
   buraco: buraco(),
+  espinho: espinho(),
+  tatu: [tatu(0), tatu(1)],
+  tronco: tronco(),
+  onca: [onca(0), onca(1)],
   carro: carro(),
   galho: [galho(0), galho(1)],
   passaro: [passaro(0), passaro(1)],
@@ -650,7 +791,12 @@ export const SPRITES = {
 
 export type ObstacleSpriteKey =
   | "cavalete"
+  | "cone"
   | "buraco"
+  | "espinho"
+  | "tatu"
+  | "tronco"
+  | "onca"
   | "carro"
   | "galho"
   | "passaro"

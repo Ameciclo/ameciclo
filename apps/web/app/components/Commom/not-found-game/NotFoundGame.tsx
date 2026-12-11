@@ -3,8 +3,8 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw, Volume2, VolumeX 
 import { NotFoundGame as Game, type ScenarioId } from "./engine";
 
 const SCENARIOS: Array<{ id: ScenarioId; label: string }> = [
-  { id: "deserto", label: "🌵 Deserto" },
-  { id: "mata", label: "🌳 Mata" },
+  { id: "caatinga", label: "🌵 Caatinga" },
+  { id: "mata", label: "🌳 Mata Atlântica" },
   { id: "cidade", label: "🏙️ Cidade" },
 ];
 
@@ -16,7 +16,7 @@ export function NotFoundGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
 
-  const [scenario, setScenario] = useState<ScenarioId>("deserto");
+  const [scenario, setScenario] = useState<ScenarioId>("caatinga");
   const [started, setStarted] = useState(false);
   const [crashed, setCrashed] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
@@ -158,7 +158,7 @@ export function NotFoundGame() {
         <canvas
           ref={canvasRef}
           role="application"
-          aria-label="Jogo do ciclista: acelere para saltar nas rampas, pule cavaletes, buracos e carros, abaixe para passar sob galhos e pássaros"
+          aria-label="Jogo do ciclista: acelere para saltar nas rampas (dá um 360), pule cones, cavaletes, buracos, onças, tatus, troncos, espinhos e carros, e abaixe para passar sob os pássaros"
           className="block w-full cursor-pointer [image-rendering:pixelated]"
           style={{ aspectRatio: "600 / 150" }}
           onPointerDown={handlePointerDown}
