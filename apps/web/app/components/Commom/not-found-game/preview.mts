@@ -4,6 +4,7 @@
  */
 import { deflateSync } from "node:zlib";
 import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { SPRITES, type PixelGrid, type Sprite } from "./sprites.ts";
 
 // --- minimal PNG encoder ----------------------------------------------------
@@ -57,12 +58,22 @@ const entries: Entry[] = [
   { name: "ciclistaJump", sprite: SPRITES.ciclistaJump, color: [83, 83, 83] },
   { name: "ciclistaDuck0", sprite: SPRITES.ciclistaDuck[0], color: [83, 83, 83] },
   { name: "ciclistaDuck1", sprite: SPRITES.ciclistaDuck[1], color: [83, 83, 83] },
+  { name: "ciclistaWheelie0", sprite: SPRITES.ciclistaWheelie[0], color: [83, 83, 83] },
+  { name: "ciclistaWheelie1", sprite: SPRITES.ciclistaWheelie[1], color: [83, 83, 83] },
   { name: "ciclistaCrash", sprite: SPRITES.ciclistaCrash, color: [83, 83, 83] },
   { name: "cavalete", sprite: SPRITES.cavalete, color: [83, 83, 83] },
   { name: "buraco", sprite: SPRITES.buraco, color: [83, 83, 83] },
   { name: "carro", sprite: SPRITES.carro, color: [83, 83, 83] },
   { name: "galho0", sprite: SPRITES.galho[0], color: [83, 83, 83] },
   { name: "galho1", sprite: SPRITES.galho[1], color: [83, 83, 83] },
+  { name: "passaro0", sprite: SPRITES.passaro[0], color: [83, 83, 83] },
+  { name: "passaro1", sprite: SPRITES.passaro[1], color: [83, 83, 83] },
+  { name: "rampa", sprite: SPRITES.rampa, color: [83, 83, 83] },
+  { name: "cacto", sprite: SPRITES.cacto, color: [83, 83, 83] },
+  { name: "arvore", sprite: SPRITES.arvore, color: [83, 83, 83] },
+  { name: "predioA", sprite: SPRITES.predioA, color: [83, 83, 83] },
+  { name: "predioB", sprite: SPRITES.predioB, color: [83, 83, 83] },
+  { name: "sol", sprite: SPRITES.sol, color: [83, 83, 83] },
   { name: "nuvem", sprite: SPRITES.nuvem, color: [83, 83, 83] },
 ];
 
@@ -114,6 +125,7 @@ for (const e of entries) {
 }
 
 console.log("dims:", width, height, Number.isNaN(width), Number.isNaN(height));
-writeFileSync("/tmp/opencode/sprites.png", encodePNG(px, width, height));
-console.log(`ok: ${width}x${height} -> /tmp/opencode/sprites.png`);
+const outPath = fileURLToPath(new URL("./sprites-preview.png", import.meta.url));
+writeFileSync(outPath, encodePNG(px, width, height));
+console.log(`ok: ${width}x${height} -> ${outPath}`);
 for (const l of lines) console.log(`${l.name}: base y=${l.y}`);

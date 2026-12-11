@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, RotateCcw, Volume2, VolumeX } from "lucide-react";
-import { NotFoundGame as Game } from "./engine";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { NotFoundGame as Game, type ScenarioId } from "./engine";
+
+const SCENARIOS: Array<{ id: ScenarioId; label: string }> = [
+  { id: "deserto", label: "🌵 Deserto" },
+  { id: "mata", label: "🌳 Mata" },
+  { id: "cidade", label: "🏙️ Cidade" },
+];
 
 /**
  * Jogo do 404: endless runner do ciclista (estilo dinossauro do Chrome).
@@ -10,6 +16,7 @@ export function NotFoundGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
 
+  const [scenario, setScenario] = useState<ScenarioId>("deserto");
   const [started, setStarted] = useState(false);
   const [crashed, setCrashed] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
@@ -41,6 +48,12 @@ export function NotFoundGame() {
       } else if (e.code === "ArrowDown") {
         e.preventDefault();
         game.setDuck(true);
+      } else if (e.code === "ArrowRight") {
+        e.preventDefault();
+        game.setForward(true);
+      } else if (e.code === "ArrowLeft") {
+        e.preventDefault();
+        game.setWheelie(true);
       } else if (e.code === "Enter" && !e.repeat) {
         e.preventDefault();
         game.press();
@@ -51,6 +64,10 @@ export function NotFoundGame() {
         game.release();
       } else if (e.code === "ArrowDown") {
         game.setDuck(false);
+      } else if (e.code === "ArrowRight") {
+        game.setForward(false);
+      } else if (e.code === "ArrowLeft") {
+        game.setWheelie(false);
       }
     };
 
@@ -65,6 +82,11 @@ export function NotFoundGame() {
     };
   }, []);
 
+  // Troca de cenário a qualquer momento
+  useEffect(() => {
+    gameRef.current?.setScenario(scenario);
+  }, [scenario]);
+
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     e.preventDefault();
     gameRef.current?.press();
@@ -74,14 +96,19 @@ export function NotFoundGame() {
     gameRef.current?.release();
   }, []);
 
-  const handleDuckDown = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    gameRef.current?.setDuck(true);
-  }, []);
-
-  const handleDuckUp = useCallback(() => {
-    gameRef.current?.setDuck(false);
-  }, []);
+  /** Botão de segurar: devolve handlers pointerdown/up. */
+  const holdHandlers = useCallback(
+    (down: () => void, up: () => void) => ({
+      onPointerDown: (e: React.PointerEvent) => {
+        e.preventDefault();
+        down();
+      },
+      onPointerUp: up,
+      onPointerLeave: up,
+      onPointerCancel: up,
+    }),
+    [],
+  );
 
   const handleRestart = useCallback(() => {
     gameRef.current?.press(); // reinicia quando está caído
@@ -93,29 +120,51 @@ export function NotFoundGame() {
     if (game) setMuted(game.toggleSound());
   }, []);
 
+  const btnDown =
+    "flex items-center justify-center gap-1.5 rounded-md border py-2.5 select-none transition-colors active:bg-gray-100";
+
   return (
     <div className="w-full select-none">
+      {/* Cenário + som */}
+      <div className="mb-2 flex items-center justify-between">
+        <div className="flex gap-1.5" role="group" aria-label="Escolher cenário">
+          {SCENARIOS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setScenario(s.id)}
+              aria-pressed={scenario === s.id}
+              className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+                scenario === s.id
+                  ? "border-[#535353] text-[#535353]"
+                  : "border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-500"
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={handleToggleSound}
+          aria-label={muted ? "Ativar som do jogo" : "Silenciar som do jogo"}
+          className="p-1 text-gray-400 transition-colors hover:text-gray-600"
+        >
+          {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+        </button>
+      </div>
+
       <div className="relative">
         <canvas
           ref={canvasRef}
           role="application"
-          aria-label="Jogo do ciclista: pule os cavaletes, buracos e carros e abaixe para passar sob os galhos"
+          aria-label="Jogo do ciclista: acelere para saltar nas rampas, pule cavaletes, buracos e carros, abaixe para passar sob galhos e pássaros"
           className="block w-full cursor-pointer [image-rendering:pixelated]"
           style={{ aspectRatio: "600 / 150" }}
           onPointerDown={handlePointerDown}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
         />
-
-        {/* Recorde + botão de som */}
-        <button
-          type="button"
-          onClick={handleToggleSound}
-          aria-label={muted ? "Ativar som do jogo" : "Silenciar som do jogo"}
-          className="absolute -top-7 right-0 p-1 text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-        </button>
 
         {/* Game over */}
         {crashed && (
@@ -127,7 +176,7 @@ export function NotFoundGame() {
             <button
               type="button"
               onClick={handleRestart}
-              className="mt-1 flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-[#535353] hover:border-ameciclo hover:text-ameciclo transition-colors"
+              className="mt-1 flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-[#535353] transition-colors hover:border-ameciclo hover:text-ameciclo"
             >
               <RotateCcw className="size-4" />
               Pedalar de novo
@@ -136,45 +185,73 @@ export function NotFoundGame() {
         )}
       </div>
 
-      {/* Dicas de teclado */}
+      {/* Dica inicial */}
       {!started && !crashed && (
         <p className="mt-2 text-center text-sm text-gray-400">
-          Pressione <kbd className="rounded border border-gray-300 bg-gray-100 px-1 font-mono text-xs">espaço</kbd> ou
+          Pressione{" "}
+          <kbd className="rounded border border-gray-300 bg-gray-100 px-1 font-mono text-xs">espaço</kbd> ou
           toque para pedalar
         </p>
       )}
-      {started && !crashed && (
-        <p className="mt-2 hidden pointer-coarse:block text-center text-xs text-gray-400">
-          Use os botões abaixo
-        </p>
-      )}
 
-      {/* Controles de toque (mobile) */}
-      <div className="mt-3 hidden pointer-coarse:flex gap-3">
+      {/* Controles na tela (segurar p/ manter) */}
+      <div className="mt-3 grid grid-cols-4 gap-2">
         <button
           type="button"
-          aria-label="Pular"
-          className="flex flex-1 items-center justify-center gap-2 rounded-md border border-gray-300 bg-white py-3 text-sm font-medium text-[#535353] active:bg-gray-100"
-          onPointerDown={handlePointerDown}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
+          aria-label="Dar o grau (empinar)"
+          className={`${btnDown} border-gray-300 bg-white text-[#535353]`}
+          {...holdHandlers(
+            () => gameRef.current?.setWheelie(true),
+            () => gameRef.current?.setWheelie(false),
+          )}
         >
-          <ArrowUp className="size-5" />
-          Pular
+          <ArrowLeft className="size-4" />
+          Grau
+        </button>
+        <button
+          type="button"
+          aria-label="Acelerar"
+          className={`${btnDown} border-gray-300 bg-white text-[#535353]`}
+          {...holdHandlers(
+            () => gameRef.current?.setForward(true),
+            () => gameRef.current?.setForward(false),
+          )}
+        >
+          <ArrowRight className="size-4" />
+          Acelerar
         </button>
         <button
           type="button"
           aria-label="Abaixar"
-          className="flex flex-1 items-center justify-center gap-2 rounded-md border border-gray-300 bg-white py-3 text-sm font-medium text-[#535353] active:bg-gray-100"
-          onPointerDown={handleDuckDown}
-          onPointerUp={handleDuckUp}
-          onPointerLeave={handleDuckUp}
-          onPointerCancel={handleDuckUp}
+          className={`${btnDown} border-gray-300 bg-white text-[#535353]`}
+          {...holdHandlers(
+            () => gameRef.current?.setDuck(true),
+            () => gameRef.current?.setDuck(false),
+          )}
         >
-          <ArrowDown className="size-5" />
+          <ArrowDown className="size-4" />
           Abaixar
         </button>
+        <button
+          type="button"
+          aria-label="Pular"
+          className={`${btnDown} border-ameciclo bg-ameciclo text-white`}
+          {...holdHandlers(
+            () => gameRef.current?.press(),
+            () => gameRef.current?.release(),
+          )}
+        >
+          <ArrowUp className="size-4" />
+          Pular
+        </button>
       </div>
+
+      {/* Legenda de teclado */}
+      <p className="mt-2 hidden text-center text-xs text-gray-400 sm:block">
+        <kbd className="font-mono">←</kbd> grau · <kbd className="font-mono">→</kbd> acelera ·{" "}
+        <kbd className="font-mono">↑</kbd>/<kbd className="font-mono">espaço</kbd> pula ·{" "}
+        <kbd className="font-mono">↓</kbd> abaixa
+      </p>
     </div>
   );
 }

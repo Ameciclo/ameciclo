@@ -414,6 +414,195 @@ function nuvem(): Sprite {
   return sprite(g, []);
 }
 
+/** Pássaro voando na altura da cabeça (2 quadros de batida de asa). */
+function passaro(phase: 0 | 1): Sprite {
+  const g = new PixelGrid(26, 16);
+
+  // Corpo e cabeça (voltado p/ a esquerda)
+  g.disc(13, 8, 3.5);
+  g.disc(8, 7, 2.5);
+  // Bico
+  g.set(4, 7);
+  g.set(3, 8);
+  g.set(4, 8);
+  // Cauda
+  g.line(16, 8, 23, 6);
+  g.line(16, 9, 23, 10);
+  // Olho
+  g.unset(8, 7);
+
+  if (phase === 0) {
+    // Asa p/ cima
+    g.disc(14, 3, 2);
+    g.line(10, 5, 14, 2);
+    g.set(17, 4);
+  } else {
+    // Asa p/ baixo
+    g.disc(14, 13, 2);
+    g.line(10, 11, 14, 14);
+    g.set(17, 12);
+  }
+
+  return sprite(g, [
+    box(2, 4, 22, 7), // corpo (na altura da cabeça de quem pedala em pé)
+  ]);
+}
+
+/** Rampa: cunha p/ saltar (anda de (0,13) subindo até (35,0)). */
+function rampa(): Sprite {
+  const g = new PixelGrid(36, 14);
+  for (let x = 0; x < 36; x++) {
+    const top = 13 - Math.round((13 * x) / 35);
+    g.rect(x, top, 1, 13 - top + 1);
+  }
+  // Listras claras p/ textura
+  for (let x = 4; x < 36; x += 10) {
+    const top = 13 - Math.round((13 * x) / 35);
+    g.clearRect(x, top + 1, 1, 3);
+  }
+
+  return sprite(g, [
+    box(0, 1, 34, 12), // zona de disparo do salto
+  ]);
+}
+
+/** Cacto (cenário deserto). */
+function cacto(): Sprite {
+  const g = new PixelGrid(18, 30);
+  g.rect(7, 5, 4, 25); // tronco
+  g.set(7, 4);
+  g.set(8, 4);
+  g.set(9, 4); // topo arredondado
+  // Braços
+  g.rect(2, 10, 2, 9);
+  g.rect(2, 10, 5, 2);
+  g.rect(14, 15, 2, 8);
+  g.rect(11, 15, 5, 2);
+
+  return sprite(g, []);
+}
+
+/** Árvore (cenário mata). */
+function arvore(): Sprite {
+  const g = new PixelGrid(32, 38);
+  g.rect(14, 24, 4, 14); // tronco
+  g.disc(10, 18, 7);
+  g.disc(20, 14, 8);
+  g.disc(24, 20, 6);
+  g.disc(14, 10, 7);
+  g.clearRect(0, 30, 32, 8);
+
+  return sprite(g, []);
+}
+
+/** Prédio A (cenário cidade). */
+function predioA(): Sprite {
+  const g = new PixelGrid(36, 64);
+  g.rect(0, 4, 36, 60);
+  g.line(17, 4, 17, 0); // antena
+  for (let y = 9; y < 60; y += 9) {
+    for (let x = 3; x < 33; x += 7) {
+      g.clearRect(x, y, 4, 5); // janelas
+    }
+  }
+
+  return sprite(g, []);
+}
+
+/** Prédio B (cenário cidade). */
+function predioB(): Sprite {
+  const g = new PixelGrid(26, 44);
+  g.rect(0, 4, 26, 40);
+  for (let y = 9; y < 38; y += 9) {
+    for (let x = 3; x < 23; x += 7) {
+      g.clearRect(x, y, 4, 5);
+    }
+  }
+
+  return sprite(g, []);
+}
+
+/** Sol (cenário deserto). */
+function sol(): Sprite {
+  const g = new PixelGrid(18, 18);
+  g.ring(9, 9, 4);
+  g.set(9, 9);
+  // Raios
+  g.set(9, 0);
+  g.set(9, 17);
+  g.set(0, 9);
+  g.set(17, 9);
+  g.set(3, 3);
+  g.set(15, 3);
+  g.set(3, 15);
+  g.set(15, 15);
+
+  return sprite(g, []);
+}
+
+/** Dar o grau: empinando com a roda traseira (2 quadros de pedal). */
+function cyclistWheelie(phase: 0 | 1): Sprite {
+  const g = new PixelGrid(CYCLE_W, CYCLE_H);
+
+  // Roda traseira no chão
+  g.ring(REAR.x, REAR.y, 5);
+  g.set(REAR.x, REAR.y);
+  g.set(REAR.x - 2, REAR.y - 2);
+  g.set(REAR.x + 2, REAR.y + 2);
+
+  // Bike empinada
+  const bb = { x: 24, y: 21 };
+  const front = { x: 40, y: 9 };
+  const seat = { x: 17, y: 11 };
+  const head = { x: 31, y: 12 };
+  g.line(bb.x, bb.y, seat.x, seat.y);
+  g.line(seat.x, seat.y, head.x, head.y);
+  g.line(bb.x, bb.y, head.x, head.y + 3);
+  g.line(bb.x, bb.y, REAR.x, REAR.y);
+  g.line(seat.x, seat.y, REAR.x, REAR.y);
+  g.line(head.x, head.y, head.x, head.y + 3);
+  g.line(head.x, head.y + 3, front.x, front.y);
+
+  // Roda dianteira no ar
+  g.ring(front.x, front.y, 5);
+  g.set(front.x, front.y);
+  g.set(front.x - 2, front.y - 2);
+  g.set(front.x + 2, front.y + 2);
+
+  // Selim e guidão
+  g.rect(11, 10, 7, 2);
+  g.set(16, 11);
+  g.set(head.x, head.y - 1);
+  g.set(head.x + 1, head.y - 2);
+  g.set(head.x + 2, head.y - 2);
+  g.set(head.x + 3, head.y - 1);
+
+  // Ciclista inclinado p/ trás
+  const hip = { x: 13, y: 9 };
+  g.line(hip.x, hip.y, 22, 3, 2); // tronco
+  drawHead(g, 26, 3);
+  g.line(22, 3, 28, 6); // braço
+  g.line(28, 6, 33, 8);
+
+  // Pernas
+  const down = { x: bb.x + 3, y: bb.y + 1 };
+  const up = { x: bb.x - 3, y: bb.y - 2 };
+  const near = phase === 0 ? down : up;
+  const far = phase === 0 ? up : down;
+  g.line(hip.x, hip.y, far.x - 3, far.y - 6, 2);
+  g.line(far.x - 3, far.y - 6, far.x, far.y, 2);
+  g.set(far.x, far.y);
+  g.line(hip.x, hip.y, near.x - 1, near.y - 8, 2);
+  g.line(near.x - 1, near.y - 8, near.x, near.y, 2);
+  g.set(near.x, near.y);
+
+  return sprite(g, [
+    box(6, 22, 11, 6), // roda traseira
+    box(35, 4, 11, 6), // roda dianteira no ar
+    box(10, 1, 28, 12), // corpo
+  ]);
+}
+
 // ---------------------------------------------------------------------------
 // Fonte de pixels (placar)
 // ---------------------------------------------------------------------------
@@ -443,10 +632,28 @@ export const SPRITES = {
   ciclistaRide: [cyclistRide(0), cyclistRide(1)],
   ciclistaJump: cyclistJump(),
   ciclistaDuck: [cyclistDuck(0), cyclistDuck(1)],
+  ciclistaWheelie: [cyclistWheelie(0), cyclistWheelie(1)],
   ciclistaCrash: cyclistCrash(),
   cavalete: cavalete(),
   buraco: buraco(),
   carro: carro(),
   galho: [galho(0), galho(1)],
+  passaro: [passaro(0), passaro(1)],
+  rampa: rampa(),
+  cacto: cacto(),
+  arvore: arvore(),
+  predioA: predioA(),
+  predioB: predioB(),
+  sol: sol(),
   nuvem: nuvem(),
 } as const;
+
+export type ObstacleSpriteKey =
+  | "cavalete"
+  | "buraco"
+  | "carro"
+  | "galho"
+  | "passaro"
+  | "rampa";
+
+export type BackdropSpriteKey = "cacto" | "arvore" | "predioA" | "predioB";
