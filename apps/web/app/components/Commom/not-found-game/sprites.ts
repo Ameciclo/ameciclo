@@ -1,0 +1,452 @@
+/**
+ * Pixel art do jogo do 404 (ciclista + obstáculos urbanos).
+ *
+ * Sprites monocromáticos desenhados em código (grid de pixels), sem assets
+ * binários, no estilo do jogo do dinossauro do Chrome (Chromium, licença BSD).
+ */
+
+/** Grid de pixels 1-bit usado para desenhar e consultar os sprites. */
+export class PixelGrid {
+  readonly w: number;
+  readonly h: number;
+  readonly data: Uint8Array;
+
+  constructor(w: number, h: number) {
+    this.w = w;
+    this.h = h;
+    this.data = new Uint8Array(w * h);
+  }
+
+  set(x: number, y: number): void {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    this.data[y * this.w + x] = 1;
+  }
+
+  unset(x: number, y: number): void {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    this.data[y * this.w + x] = 0;
+  }
+
+  get(x: number, y: number): number {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return 0;
+    return this.data[y * this.w + x];
+  }
+
+  rect(x: number, y: number, w: number, h: number): void {
+    for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) this.set(x + dx, y + dy);
+  }
+
+  clearRect(x: number, y: number, w: number, h: number): void {
+    for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) this.unset(x + dx, y + dy);
+  }
+
+  /** Disco preenchido. */
+  disc(cx: number, cy: number, r: number): void {
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
+      for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+        const dx = x - cx;
+        const dy = y - cy;
+        if (dx * dx + dy * dy <= r * r + 0.4) this.set(x, y);
+      }
+    }
+  }
+
+  /** Anel (circunferência) — pneus, rodas. */
+  ring(cx: number, cy: number, r: number, thickness = 1): void {
+    const rOuter = r;
+    const rInner = r - thickness;
+    for (let y = Math.floor(cy - rOuter); y <= Math.ceil(cy + rOuter); y++) {
+      for (let x = Math.floor(cx - rOuter); x <= Math.ceil(cx + rOuter); x++) {
+        const d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+        if (d <= rOuter * rOuter + 0.4 && d >= rInner * rInner - 0.4) this.set(x, y);
+      }
+    }
+  }
+
+  /** Linha de Bresenham com espessura. */
+  line(x0: number, y0: number, x1: number, y1: number, thickness = 1): void {
+    const t = Math.max(1, Math.round(thickness));
+    const half = (t - 1) / 2;
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let i = 0; i <= steps; i++) {
+      const x = x0 + ((x1 - x0) * i) / steps;
+      const y = y0 + ((y1 - y0) * i) / steps;
+      if (t === 1) {
+        this.set(Math.round(x), Math.round(y));
+      } else {
+        this.rect(
+          Math.round(x - half),
+          Math.round(y - half),
+          t,
+          t,
+        );
+      }
+    }
+  }
+
+  paste(other: PixelGrid, dx: number, dy: number): void {
+    for (let y = 0; y < other.h; y++) {
+      for (let x = 0; x < other.w; x++) {
+        if (other.get(x, y)) this.set(x + dx, y + dy);
+      }
+    }
+  }
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Sprite {
+  grid: PixelGrid;
+  /** Caixas de colisão relativas ao sprite. */
+  boxes: Box[];
+}
+
+function box(x: number, y: number, w: number, h: number): Box {
+  return { x, y, w, h };
+}
+
+function sprite(grid: PixelGrid, boxes: Box[]): Sprite {
+  return { grid, boxes };
+}
+
+// ---------------------------------------------------------------------------
+// Ciclista
+// ---------------------------------------------------------------------------
+
+const CYCLE_W = 52;
+const CYCLE_H = 34;
+
+// Geometria compartilhada da bicicleta (chão = linha 33).
+const REAR = { x: 11, y: 27 };
+const FRONT = { x: 41, y: 27 };
+const BB = { x: 26, y: 29 };
+const SEAT_CLUSTER = { x: 22, y: 17 };
+const HEAD = { x: 36, y: 17 };
+const HIP = { x: 18, y: 13 };
+
+/** Desenha a bicicleta (rodas + quadro + selim + guidão). */
+function drawBike(g: PixelGrid): void {
+  // Rodas
+  g.ring(REAR.x, REAR.y, 5);
+  g.ring(FRONT.x, FRONT.y, 5);
+  g.set(REAR.x, REAR.y);
+  g.set(FRONT.x, FRONT.y); // cubos
+  g.set(REAR.x - 2, REAR.y - 2);
+  g.set(REAR.x + 2, REAR.y + 2);
+  g.set(FRONT.x - 2, FRONT.y - 2);
+  g.set(FRONT.x + 2, FRONT.y + 2); // raios
+
+  // Quadro (losango)
+  g.line(BB.x, BB.y, SEAT_CLUSTER.x, SEAT_CLUSTER.y); // tubo do selim
+  g.line(SEAT_CLUSTER.x, SEAT_CLUSTER.y, HEAD.x, HEAD.y); // tubo superior
+  g.line(BB.x, BB.y, HEAD.x, HEAD.y + 3); // tubo diagonal
+  g.line(BB.x, BB.y, REAR.x, REAR.y); // chainstay
+  g.line(SEAT_CLUSTER.x, SEAT_CLUSTER.y, REAR.x, REAR.y); // seatstay
+  g.line(HEAD.x, HEAD.y, HEAD.x, HEAD.y + 3); // caixa de direção
+  g.line(HEAD.x, HEAD.y + 3, FRONT.x, FRONT.y); // garfo
+
+  // Selim
+  g.rect(16, 14, 7, 2);
+  g.set(21, 15); // cano do selim
+
+  // Guidão (caixa de direção -> haste -> curva)
+  g.set(HEAD.x, HEAD.y - 1);
+  g.set(HEAD.x + 1, HEAD.y - 2);
+  g.set(HEAD.x + 2, HEAD.y - 2);
+  g.set(HEAD.x + 3, HEAD.y - 1);
+  g.set(HEAD.x + 3, HEAD.y);
+}
+
+/** Cabeça com capacete. */
+function drawHead(g: PixelGrid, cx: number, cy: number): void {
+  g.disc(cx, cy, 2.5); // cabeça
+  // Capacete: cúpula sobre a cabeça
+  g.line(cx - 2, cy - 1, cx + 3, cy - 1);
+  g.line(cx - 2, cy - 2, cx + 2, cy - 2);
+  g.set(cx - 1, cy - 3);
+  g.set(cx, cy - 3);
+  g.set(cx + 1, cy - 3);
+  g.set(cx + 3, cy - 2); // bico frontal do capacete
+  g.unset(cx + 1, cy); // olho
+}
+
+/** Perna: quadril -> joelho -> pedal. */
+function drawLeg(g: PixelGrid, kneeX: number, kneeY: number, footX: number, footY: number): void {
+  g.line(HIP.x, HIP.y, kneeX, kneeY, 2);
+  g.line(kneeX, kneeY, footX, footY, 2);
+  g.set(footX, footY);
+}
+
+/** Tronco + braço + cabeça na posição normal (de costas, inclinado). */
+function drawTorso(g: PixelGrid): void {
+  g.line(HIP.x, HIP.y, 31, 7, 2); // tronco
+  g.line(31, 7, 35, 10); // braço (ombro -> cotovelo)
+  g.line(35, 10, 39, 12); // braço (cotovelo -> mão no guidão)
+  drawHead(g, 35, 5);
+}
+
+const CICLISTA_BOXES: Box[] = [
+  box(6, 22, 11, 6), // roda traseira
+  box(36, 22, 11, 6), // roda dianteira
+  box(15, 12, 26, 8), // tronco + braço
+  box(32, 0, 9, 8), // cabeça + capacete
+];
+
+/** Fases do pedal: 0 = pedal próximo embaixo, 1 = pedal próximo em cima. */
+function cyclistRide(phase: 0 | 1): Sprite {
+  const g = new PixelGrid(CYCLE_W, CYCLE_H);
+  drawBike(g);
+
+  const down = { x: BB.x + 3, y: BB.y + 1 };
+  const up = { x: BB.x - 3, y: BB.y - 2 };
+  const near = phase === 0 ? down : up;
+  const far = phase === 0 ? up : down;
+
+  // Perna distante (mais curta visualmente)
+  drawLeg(g, far.x - 4, far.y - 9, far.x, far.y);
+  drawTorso(g);
+  // Perna próxima (na frente do quadro)
+  drawLeg(g, near.x - 1, near.y - 9, near.x, near.y);
+
+  return sprite(g, CICLISTA_BOXES);
+}
+
+/** No ar: pedais nivelados, pernas recolhidas. */
+function cyclistJump(): Sprite {
+  const g = new PixelGrid(CYCLE_W, CYCLE_H);
+  drawBike(g);
+
+  drawLeg(g, 23, 20, 29, 28);
+  drawTorso(g);
+  drawLeg(g, 23, 20, 23, 28);
+
+  return sprite(g, CICLISTA_BOXES);
+}
+
+/** Agachado (posição aero): corpo baixo para passar por baixo dos galhos. */
+function cyclistDuck(phase: 0 | 1): Sprite {
+  const g = new PixelGrid(CYCLE_W, CYCLE_H);
+  drawBike(g);
+
+  const down = { x: BB.x + 3, y: BB.y + 1 };
+  const up = { x: BB.x - 3, y: BB.y - 2 };
+  const near = phase === 0 ? down : up;
+  const far = phase === 0 ? up : down;
+
+  // Perna distante
+  drawLeg(g, far.x - 4, far.y - 9, far.x, far.y);
+  // Tronco quase horizontal
+  g.line(HIP.x, HIP.y, 33, 10, 2);
+  g.line(33, 10, 37, 12); // braço esticado no guidão
+  drawHead(g, 38, 11);
+  // Perna próxima
+  drawLeg(g, near.x - 1, near.y - 9, near.x, near.y);
+
+  return sprite(g, [
+    box(6, 22, 11, 6),
+    box(36, 22, 11, 6),
+    box(16, 10, 22, 6), // corpo abaixado
+    box(35, 8, 9, 8), // cabeça
+  ]);
+}
+
+/** Batida: ciclista caído no chão. */
+function cyclistCrash(): Sprite {
+  const g = new PixelGrid(56, 26);
+
+  // Bicicleta caída à frente
+  g.ring(38, 20, 5);
+  g.ring(49, 17, 5);
+  g.line(38, 20, 49, 17); // quadro no chão
+  g.line(43, 18, 46, 22);
+
+  // Ciclista sentado atrás, atordoado
+  g.disc(10, 15, 2.5); // cabeça
+  g.set(12, 13); // capacete torto
+  g.set(13, 12);
+  g.set(12, 16); // olho X
+  g.set(11, 15);
+  g.line(12, 18, 24, 20, 2); // tronco no chão
+  g.line(24, 20, 31, 16, 2); // pernas p/ cima
+  g.line(24, 20, 30, 23, 2);
+  g.line(13, 18, 19, 13); // braço apoiado atrás
+
+  // Estrelas de tontura
+  g.set(5, 8);
+  g.set(15, 6);
+  g.set(9, 11);
+
+  return sprite(g, [
+    box(4, 11, 28, 10),
+    box(36, 12, 19, 10),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Obstáculos
+// ---------------------------------------------------------------------------
+
+/** Cavalete zebrado (obra na pista). */
+function cavalete(): Sprite {
+  const g = new PixelGrid(22, 25);
+
+  // Bandeira zebrada
+  for (let y = 3; y <= 9; y++) {
+    for (let x = 0; x < 22; x++) {
+      if ((x + y) % 4 < 2) g.set(x, y);
+    }
+  }
+  // Pernas em A
+  g.line(3, 10, 8, 24);
+  g.line(18, 10, 13, 24);
+  // Pés
+  g.rect(7, 23, 3, 1);
+  g.rect(12, 23, 3, 1);
+
+  return sprite(g, [
+    box(0, 3, 22, 7),
+    box(4, 11, 14, 13),
+  ]);
+}
+
+/** Buraco (asfalto esburacado). */
+function buraco(): Sprite {
+  const g = new PixelGrid(30, 10);
+
+  // Borda irregular acima da linha do chão
+  g.set(3, 1);
+  g.set(4, 1);
+  g.set(11, 0);
+  g.set(12, 0);
+  g.set(20, 1);
+  g.set(21, 1);
+  g.set(26, 1);
+
+  // Vala
+  g.rect(2, 2, 26, 8);
+  g.unset(2, 2);
+  g.unset(27, 2);
+  g.unset(5, 9);
+  g.unset(24, 9);
+
+  // Pedrinhas dentro do buraco (buracos brancos p/ textura)
+  g.unset(8, 5);
+  g.unset(9, 6);
+  g.unset(16, 4);
+  g.unset(17, 7);
+  g.unset(23, 5);
+
+  return sprite(g, [
+    box(2, 1, 26, 9),
+  ]);
+}
+
+/** Carro estacionado (perfil, virado p/ a direita). */
+function carro(): Sprite {
+  const g = new PixelGrid(50, 24);
+
+  // Rodas
+  g.ring(11, 19, 3.5);
+  g.ring(38, 19, 3.5);
+
+  // Cabine
+  g.rect(14, 4, 18, 5);
+  g.line(32, 4, 38, 8); // parabrisa
+  g.line(14, 4, 8, 8); // vidro traseiro
+  // Janelas (recorte)
+  g.clearRect(16, 5, 6, 3);
+  g.clearRect(24, 5, 6, 3);
+
+  // Capô e porta-malas
+  g.rect(36, 8, 10, 2);
+  g.rect(4, 8, 10, 2);
+
+  // Carroceria
+  g.rect(2, 10, 46, 6);
+
+  // Farol e lanterna
+  g.rect(45, 10, 3, 2);
+  g.rect(2, 10, 3, 2);
+
+  // Fresta da porta
+  g.clearRect(21, 10, 1, 6);
+
+  return sprite(g, [
+    box(2, 4, 46, 12),
+  ]);
+}
+
+/** Galho de árvore pendurado (obstáculo aéreo, como o pterodátilo). */
+function galho(phase: 0 | 1): Sprite {
+  const g = new PixelGrid(42, 18);
+  const off = phase === 0 ? 0 : 1;
+
+  // Galho principal descendo da direita p/ a esquerda
+  g.line(40, 1, 10, 3, 2);
+  g.line(10, 3, 2, 7, 2);
+
+  // Folhas penduradas
+  g.disc(6, 10 + off, 3);
+  g.disc(13, 8 + off, 2);
+  g.disc(19, 11 + off, 3);
+  g.disc(26, 8 + off, 2);
+  g.disc(31, 12 + off, 3);
+  g.disc(36, 6 + off, 2);
+
+  return sprite(g, [
+    box(2, 2, 38, 12),
+  ]);
+}
+
+/** Nuvem. */
+function nuvem(): Sprite {
+  const g = new PixelGrid(48, 15);
+  g.disc(10, 9, 5);
+  g.disc(22, 6, 6);
+  g.disc(35, 9, 4);
+  g.clearRect(0, 12, 48, 3);
+
+  return sprite(g, []);
+}
+
+// ---------------------------------------------------------------------------
+// Fonte de pixels (placar)
+// ---------------------------------------------------------------------------
+
+/** Dígitos 3x5. */
+export const DIGITS: Record<string, string[]> = {
+  "0": ["111", "101", "101", "101", "111"],
+  "1": ["010", "110", "010", "010", "111"],
+  "2": ["111", "001", "111", "100", "111"],
+  "3": ["111", "001", "011", "001", "111"],
+  "4": ["101", "101", "111", "001", "001"],
+  "5": ["111", "100", "111", "001", "111"],
+  "6": ["111", "100", "111", "101", "111"],
+  "7": ["111", "001", "010", "010", "010"],
+  "8": ["111", "101", "111", "101", "111"],
+  "9": ["111", "101", "111", "001", "111"],
+  H: ["101", "101", "111", "101", "101"],
+  I: ["111", "010", "010", "010", "111"],
+};
+
+// ---------------------------------------------------------------------------
+// Sprites exportados
+// ---------------------------------------------------------------------------
+
+export const SPRITES = {
+  ciclistaIdle: cyclistRide(0),
+  ciclistaRide: [cyclistRide(0), cyclistRide(1)],
+  ciclistaJump: cyclistJump(),
+  ciclistaDuck: [cyclistDuck(0), cyclistDuck(1)],
+  ciclistaCrash: cyclistCrash(),
+  cavalete: cavalete(),
+  buraco: buraco(),
+  carro: carro(),
+  galho: [galho(0), galho(1)],
+  nuvem: nuvem(),
+} as const;
