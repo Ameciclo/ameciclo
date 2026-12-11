@@ -34,6 +34,8 @@ export function NotFoundGame() {
         setFinalScore(score);
         setHighScore(hi);
       },
+      // qualquer reinício (espaço, Enter, botões) limpa o overlay de game over
+      onRestart: () => setCrashed(false),
     });
     gameRef.current = game;
     setMuted(game.muted);
@@ -111,8 +113,7 @@ export function NotFoundGame() {
   );
 
   const handleRestart = useCallback(() => {
-    gameRef.current?.press(); // reinicia quando está caído
-    setCrashed(false);
+    gameRef.current?.press(); // reinicia quando está caído (onRestart limpa o overlay)
   }, []);
 
   const handleToggleSound = useCallback(() => {

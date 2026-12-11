@@ -28,9 +28,9 @@ const FRAME_MS = 1000 / 60;
 const START_SPEED = 6;
 const MAX_SPEED = 13;
 const ACCELERATION = 0.001; // por quadro (velocidade base)
-const FORWARD_BOOST = 3; // extra enquanto acelera (→)
+const FORWARD_BOOST = 3.5; // extra enquanto acelera (→)
 const SPEED_LERP = 0.06; // suavização da velocidade efetiva
-const RAMP_LAUNCH_MIN_SPEED = 9; // precisa acelerar p/ saltar na rampa
+const RAMP_LAUNCH_MIN_SPEED = 8.5; // precisa acelerar p/ saltar na rampa
 
 const GRAVITY = 0.6;
 const INITIAL_JUMP_VELOCITY = -8.6;
@@ -41,8 +41,9 @@ const CYCLIST_X = 24;
 const SCORE_COEFFICIENT = 0.025; // px percorridos -> pontos
 const MILESTONE = 100;
 
-/** Altura do pássaro: caixa na altura da cabeça de quem pedala em pé. */
-const BIRD_YTOP = 91;
+/** Altura do pássaro: caixa na altura da cabeça de quem pedala em pé
+ * (deixa margem pro boné de quem está abaixado). */
+const BIRD_YTOP = 88;
 /** Alturas do galho (distância da folha mais baixa até o chão). */
 const GALHO_HEIGHTS = [30, 48];
 
@@ -273,6 +274,8 @@ type CyclistState = "waiting" | "riding" | "jumping" | "ducking" | "wheelie" | "
 export interface NotFoundGameCallbacks {
   onStart?: () => void;
   onGameOver?: (score: number, highScore: number) => void;
+  /** Disparado em qualquer reinício (espaço, Enter, botão), p/ a UI limpar overlays. */
+  onRestart?: () => void;
 }
 
 export class NotFoundGame {
@@ -448,6 +451,7 @@ export class NotFoundGame {
     this.obstacles = [];
     this.flashTimer = 0;
     this.sfx.press();
+    this.cb.onRestart?.();
   }
 
   destroy(): void {
@@ -893,6 +897,18 @@ export class NotFoundGame {
       ctx.restore();
     } else {
       ctx.drawImage(img, CYCLIST_X, Math.round(cy));
+    }
+
+    // Linhas de velocidade: rápido o bastante p/ o 360 da rampa
+    if (
+      this.speed >= RAMP_LAUNCH_MIN_SPEED &&
+      (this.state === "riding" || this.state === "ducking" || this.state === "wheelie")
+    ) {
+      const flick = Math.floor(this.time / 4) % 2;
+      ctx.fillStyle = FG_COLOR;
+      ctx.fillRect(CYCLIST_X - 13 - flick * 3, GROUND_Y - 21, 6, 1);
+      ctx.fillRect(CYCLIST_X - 17, GROUND_Y - 13, 8, 1);
+      ctx.fillRect(CYCLIST_X - 13 - flick * 3, GROUND_Y - 6, 6, 1);
     }
 
     this.drawScore();
