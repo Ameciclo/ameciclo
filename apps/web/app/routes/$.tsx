@@ -1,11 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/$")({
-  loader: ({ params }) => {
-    const path = params["_splat"] || "";
-    if (path.startsWith(".well-known/")) {
-      throw new Error("Not Found");
-    }
-    throw new Error("Not Found");
+  loader: () => {
+    // Qualquer rota não mapeada cai aqui: renderiza o componente de 404.
+    throw notFound();
   },
 });
