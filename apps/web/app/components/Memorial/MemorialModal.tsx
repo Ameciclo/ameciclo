@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { PencilLine, Share2 } from "lucide-react";
 import { useFocusTrap } from "~/hooks/useFocusTrap";
 import type { Vitima } from "~/queries/dados.memorial";
 import {
@@ -12,6 +13,7 @@ type MemorialModalProps = {
   isOpen: boolean;
   onClose: () => void;
   vitima: Vitima | null;
+  onContribuir?: (vitima: Vitima) => void;
 };
 
 function Meta({ label, children }: { label: string; children: React.ReactNode }) {
@@ -25,8 +27,18 @@ function Meta({ label, children }: { label: string; children: React.ReactNode })
 
 // Detalhes completos de uma vítima: história, local, data e situação
 // da bicicleta branca, quando houver.
-export default function MemorialModal({ isOpen, onClose, vitima }: MemorialModalProps) {
+export default function MemorialModal({
+  isOpen,
+  onClose,
+  vitima,
+  onContribuir,
+}: MemorialModalProps) {
   const modalRef = useFocusTrap(isOpen);
+  const [copiado, setCopiado] = useState(false);
+
+  useEffect(() => {
+    setCopiado(false);
+  }, [vitima?.id, isOpen]);
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
@@ -41,6 +53,30 @@ export default function MemorialModal({ isOpen, onClose, vitima }: MemorialModal
   if (!isOpen || !vitima) return null;
 
   const gb = vitima.bicicletaBranca;
+
+  // Link permanente desta história. Compartilha pelo menu do sistema quando
+  // existir; caso contrário, copia para a área de transferência.
+  const compartilhar = async () => {
+    const url = `${window.location.origin}${window.location.pathname}?vitima=${vitima.id}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: nomeExibicao(vitima),
+          text: `Memória de ${nomeExibicao(vitima)} — Memorial de Ciclistas Vítimas de Trânsito`,
+          url,
+        });
+        return;
+      } catch {
+        // Compartilhamento cancelado: cai para a cópia do link.
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiado(true);
+    } catch {
+      window.prompt("Copie o link desta história:", url);
+    }
+  };
 
   return (
     <div
@@ -164,6 +200,27 @@ export default function MemorialModal({ isOpen, onClose, vitima }: MemorialModal
               <p className="text-xs text-gray-500 mt-2">{gb.situacao}</p>
             </div>
           ) : null}
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => void compartilhar()}
+              className="inline-flex items-center gap-2 rounded-full border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ameciclo focus-visible:ring-offset-2"
+            >
+              <Share2 className="size-4" aria-hidden="true" />
+              {copiado ? "Link copiado" : "Compartilhar"}
+            </button>
+            {onContribuir ? (
+              <button
+                type="button"
+                onClick={() => onContribuir(vitima)}
+                className="inline-flex items-center gap-2 rounded-full bg-ameciclo px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ameciclo focus-visible:ring-offset-2"
+              >
+                <PencilLine className="size-4" aria-hidden="true" />
+                Contribuir com informação
+              </button>
+            ) : null}
+          </div>
 
           {vitima.fontes.length > 0 ? (
             <p className="text-xs text-gray-400 mt-6 text-left">

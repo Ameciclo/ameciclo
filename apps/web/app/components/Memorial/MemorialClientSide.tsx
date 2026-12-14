@@ -1,8 +1,11 @@
-import React, { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearch } from "@tanstack/react-router";
+import { PencilLine } from "lucide-react";
 import { StatisticsBox } from "~/components/ExecucaoCicloviaria/StatisticsBox";
 import { ExplanationBoxes } from "~/components/Dados/ExplanationBoxes";
 import type { MemorialDados, Vitima } from "~/queries/dados.memorial";
 import { MemorialCard } from "./MemorialCard";
+import MemorialContribuir from "./MemorialContribuir";
 import MemorialModal from "./MemorialModal";
 import MemorialMap from "./MemorialMap";
 import { MemorialTable } from "./MemorialTable";
@@ -13,10 +16,30 @@ interface MemorialClientSideProps {
   dados: MemorialDados;
 }
 
+// Atualiza a URL sem recarregar: o link `?vitima=C041` abre direto a história.
+function sincronizarUrl(id: string | null) {
+  if (typeof window === "undefined") return;
+  const params = new URLSearchParams(window.location.search);
+  if (id) params.set("vitima", id);
+  else params.delete("vitima");
+  const query = params.toString();
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+  );
+}
+
 export default function MemorialClientSide({ dados }: MemorialClientSideProps) {
   const { vitimas, metadados } = dados;
-  const [vitimaSelecionada, setVitimaSelecionada] = useState<Vitima | null>(null);
+  const search = useSearch({ strict: false }) as { vitima?: string };
+
+  const [vitimaSelecionada, setVitimaSelecionada] = useState<Vitima | null>(
+    () => vitimas.find((v) => v.id === search.vitima) ?? null,
+  );
   const [filtro, setFiltro] = useState<FiltroHomenagens>("todas");
+  const [contribuirAberto, setContribuirAberto] = useState(false);
+  const [contribuirAlvo, setContribuirAlvo] = useState<Vitima | null>(null);
 
   // Sempre em datas decrescentes (mais recentes primeiro);
   // vítimas sem data identificada vão para o fim.
@@ -54,6 +77,26 @@ export default function MemorialClientSide({ dados }: MemorialClientSideProps) {
         return base;
     }
   }, [vitimasOrdenadas, filtro]);
+
+  // Mantém o link compartilhável em sincronia com o detalhe aberto.
+  useEffect(() => {
+    sincronizarUrl(vitimaSelecionada?.id ?? null);
+  }, [vitimaSelecionada]);
+
+  // Voltar/avançar no navegador também abre e fecha o detalhe.
+  useEffect(() => {
+    const aoVoltar = () => {
+      const id = new URLSearchParams(window.location.search).get("vitima");
+      setVitimaSelecionada(vitimas.find((v) => v.id === id) ?? null);
+    };
+    window.addEventListener("popstate", aoVoltar);
+    return () => window.removeEventListener("popstate", aoVoltar);
+  }, [vitimas]);
+
+  const abrirContribuir = (alvo?: Vitima) => {
+    setContribuirAlvo(alvo ?? null);
+    setContribuirAberto(true);
+  };
 
   return (
     <>
@@ -95,9 +138,19 @@ export default function MemorialClientSide({ dados }: MemorialClientSideProps) {
       {/* Homenagens */}
       <section className="mx-auto container my-12">
         <h2 className="text-3xl font-bold text-center mb-2">Homenagens</h2>
-        <h3 className="text-xl text-center mb-8">
+        <h3 className="text-xl text-center mb-6">
           Pessoas ciclistas que perderam a vida no trânsito
         </h3>
+        <div className="flex justify-center mb-6">
+          <button
+            type="button"
+            onClick={() => abrirContribuir()}
+            className="inline-flex items-center gap-2 rounded-full border border-ameciclo px-4 py-2 text-sm font-semibold text-ameciclo transition-colors hover:bg-ameciclo hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ameciclo focus-visible:ring-offset-2"
+          >
+            <PencilLine className="size-4" aria-hidden="true" />
+            Contribua com uma história, foto ou correção
+          </button>
+        </div>
         <div className="flex flex-wrap justify-center gap-2 mb-6">
           {(
             [
@@ -120,6 +173,9 @@ export default function MemorialClientSide({ dados }: MemorialClientSideProps) {
             </button>
           ))}
         </div>
+        <p className="sr-only" aria-live="polite">
+          {homenagens.length} homenagens exibidas.
+        </p>
         <div className="flex flex-wrap -m-4">
           {homenagens.map((v) => (
             <MemorialCard key={v.id} vitima={v} onClick={setVitimaSelecionada} />
@@ -134,6 +190,17 @@ export default function MemorialClientSide({ dados }: MemorialClientSideProps) {
         isOpen={vitimaSelecionada !== null}
         onClose={() => setVitimaSelecionada(null)}
         vitima={vitimaSelecionada}
+        onContribuir={(v) => {
+          setVitimaSelecionada(null);
+          abrirContribuir(v);
+        }}
+      />
+
+      <MemorialContribuir
+        isOpen={contribuirAberto}
+        onClose={() => setContribuirAberto(false)}
+        vitimas={vitimasOrdenadas}
+        alvo={contribuirAlvo}
       />
     </>
   );

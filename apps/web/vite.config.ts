@@ -16,6 +16,12 @@ export default defineConfig({
     tailwindcss(),
     tsconfigPaths(),
   ],
+  // O maplibre-gl 6 carrega o worker por `new URL(..., import.meta.url)`.
+  // O otimizador de dependências do Vite não gera esse arquivo e o worker
+  // falha com 504 no dev; fora do otimizador, o caminho real é servido.
+  optimizeDeps: {
+    exclude: ["maplibre-gl"],
+  },
   build: {
     sourcemap: false,
     chunkSizeWarningLimit: 1200,

@@ -18,6 +18,9 @@
     "./cycling-read": "./src/cycling/read.ts",
     "./deaths-read": "./src/deaths/read.ts",
     "./deaths-model": "./src/deaths/model.ts",
+    "./memorial-model": "./src/memorial/model.ts",
+    "./memorial-read": "./src/memorial/read.ts",
+    "./memorial-write": "./src/memorial/write.ts",
     "./streets-model": "./src/samu/streets-model.ts"
   },
   "scripts": {
@@ -33,6 +36,7 @@
     "db:import-ciclo-infra": "tsx scripts/import-ciclo-infra.ts",
     "db:import-samu": "tsx scripts/import-samu.ts",
     "db:import-mortes": "tsx scripts/import-mortes.ts",
+    "db:import-memorial": "tsx scripts/import-memorial.ts",
     "db:sync-ciclo-infra": "tsx scripts/sync-ciclo-infra.ts",
     "db:datasus-baixar": "tsx scripts/datasus-baixar.ts",
     "db:datasus-filtrar": "tsx scripts/datasus-filtrar.ts",

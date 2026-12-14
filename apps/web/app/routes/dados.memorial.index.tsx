@@ -8,6 +8,9 @@ import { memorialQueryOptions } from "~/queries/dados.memorial";
 import { seo } from "~/utils/seo";
 
 export const Route = createFileRoute("/dados/memorial/")({
+  validateSearch: (search: Record<string, unknown>): { vitima?: string } => ({
+    vitima: typeof search.vitima === "string" ? search.vitima : undefined,
+  }),
   loader: ({ context: { queryClient } }) =>
     queryClient.ensureQueryData(memorialQueryOptions()),
   head: () =>

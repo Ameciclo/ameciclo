@@ -2,9 +2,13 @@
 
 Modelo para migrar os dados temporários de
 `apps/web/app/data/memorial/memorial.json` para o Strapi. O schema Zod em
-`apps/web/app/queries/dados.memorial.ts` é a definição autoritativa do formato:
-ao migrar, troque a fonte dentro de `fetchMemorial` por `strapiClient` e mantenha
-o schema para a página continuar funcionando sem mudanças.
+`packages/db/src/memorial/model.ts` (reexportado por
+`@ameciclo/db/memorial-model`) é a definição autoritativa do formato: ao migrar,
+troque `carregarMemorialPublicado` em `apps/web/app/queries/dados.memorial.ts`
+por uma leitura do `strapiClient` e mantenha o schema para a página continuar
+funcionando sem mudanças. O painel do admin edita o mesmo documento JSON
+guardado em `memorial_documento`; a migração para o Strapi deve preservar esse
+formato (ou adaptar o editor junto).
 
 ## 1. Collection Type: `memorial-vitima` (Vítima do Memorial)
 

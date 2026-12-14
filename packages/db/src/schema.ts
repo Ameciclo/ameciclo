@@ -288,3 +288,4 @@ export * from "./samu-schema";
 export * from "./deaths-schema";
 export * from "./streets-schema";
 export * from "./places-schema";
+export * from "./memorial-schema";
