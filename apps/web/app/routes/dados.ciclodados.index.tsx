@@ -48,7 +48,7 @@ export const Route = createFileRoute("/dados/ciclodados/")({
     queryClient.ensureQueryData(ciclodadosQueryOptions()),
   head: () =>
     seo({
-      title: "CicloDados - Dados de Ciclismo Urbano - Ameciclo",
+      title: "Atlas Cicloviário - Dados de Ciclismo Urbano - Ameciclo",
       description:
         "Visualização de dados de ciclismo urbano, contagens, infraestrutura e perfil de ciclistas",
       pathname: "/dados/ciclodados",

@@ -2,18 +2,31 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { ComingSoonButton } from "./ComingSoonButton";
 
-const dataSubPages = [
-  { name: "Contagens", url: "/dados/contagens", icon: "/icons/dados/contagem.svg" },
-  { name: "Ideciclo", url: "/dados/ideciclo", icon: "/icons/dados/ideciclo.svg" },
-  { name: "Documentos", url: "/dados/documentos", icon: "/icons/dados/relatorio.svg" },
-  { name: "Perfil", url: "/dados/perfil", icon: "/icons/dados/perfil.svg" },
-  { name: "Execução Cicloviária", url: "/dados/execucaocicloviaria", icon: "/icons/dados/mapa.svg" },
-  { name: "LOA", url: "/dados/loa", icon: "/icons/home/logo2.1d0f07c6.png" },
-  { name: "DOM", url: "/dados/dom", icon: "/icons/home/header-logo.4f44929c.png" },
-  { name: "SAMU", url: "/dados/chamados-de-sinistros", icon: "/icons/home/chamados_sinistros.svg" },
-  { name: "Vias Inseguras", url: "/dados/viasinseguras", icon: "/icons/home/vias-inseguras.svg" },
-  { name: "Sinistros Fatais", url: "/dados/sinistros-fatais", icon: "/icons/home/sinistrosfatais.png" },
-  { name: "CicloDados", url: "/dados/ciclodados", icon: "/icons/dados/ciclodados.svg" },
+type DataSubPage = {
+  name: string;
+  url: string;
+  icon: string;
+  /** Não clicável: alterna entre o nome e "EM BREVE" até a página existir. */
+  comingSoon?: boolean;
+};
+
+// Itens "em breve" ficam comentados: incluir no array somente quando a página entrar.
+//   { name: "Ideciclo", url: "/dados/ideciclo", icon: "/icons/dados/navbar/ideciclo.svg", comingSoon: true },
+//   { name: "Bicicletários", url: "/dados/bicicletarios", icon: "/icons/dados/navbar/bicicletarios.svg", comingSoon: true },
+//   { name: "Orçamentário", url: "/dados/orcamento-mobilidade", icon: "/icons/dados/navbar/orcamento-da-mobilidade.svg", comingSoon: true },
+//   { name: "Multas", url: "/dados/multas", icon: "/icons/dados/navbar/multas.svg", comingSoon: true },
+//   { name: "Memorial", url: "/dados/memorial", icon: "/icons/dados/navbar/memorial.svg", comingSoon: true },
+// Ícones do submenu usam as variantes em /icons/dados/navbar/ (teal trocado
+// por branco para contrastar com a barra teal; o vermelho se mantém).
+const dataSubPages: DataSubPage[] = [
+  { name: "Publicações", url: "/dados/documentos", icon: "/icons/dados/navbar/relatorio.svg" },
+  { name: "Contagens", url: "/dados/contagens", icon: "/icons/dados/navbar/contagem.svg" },
+  { name: "Perfil", url: "/dados/perfil", icon: "/icons/dados/navbar/perfil.svg" },
+  { name: "Cicloviário", url: "/dados/execucaocicloviaria", icon: "/icons/dados/navbar/cicloviario.svg" },
+  { name: "Sinistros", url: "/dados/chamados-de-sinistros", icon: "/icons/dados/navbar/chamados-de-sinistros.svg" },
+  { name: "Vias Inseguras", url: "/dados/viasinseguras", icon: "/icons/dados/navbar/vias-inseguras.svg" },
+  { name: "Mortes", url: "/dados/sinistros-fatais", icon: "/icons/dados/navbar/sinistros-fatais.svg" },
+  { name: "Atlas", url: "/dados/ciclodados", icon: "/icons/dados/navbar/atlas-cicloviario.svg" },
 ];
 
 export function DataSubmenu() {
@@ -34,9 +47,9 @@ export function DataSubmenu() {
       <div className="w-full flex items-center justify-center px-8 py-1 m-0">
         <div className="hidden xl:flex items-center justify-start flex-wrap gap-1 py-1">
           {dataSubPages.map((subPage, _index) => {
-            const isActive = location.pathname === subPage.url || 
-              location.pathname.startsWith(subPage.url + '/');
-            const isComingSoon = subPage.name === "Ideciclo";
+            const isActive = !subPage.comingSoon && (location.pathname === subPage.url || 
+              location.pathname.startsWith(subPage.url + '/'));
+            const isComingSoon = subPage.comingSoon;
             
             if (isComingSoon) {
               return <ComingSoonButton key={subPage.name} name={subPage.name} icon={subPage.icon} />;
@@ -51,7 +64,7 @@ export function DataSubmenu() {
                 }`}
               >
                 {subPage.icon && (
-                  <img src={subPage.icon} alt="" className="w-6 h-6 object-contain brightness-0 invert" aria-hidden="true" />
+                  <img src={subPage.icon} alt="" className="w-6 h-6 object-contain" aria-hidden="true" />
                 )}
                 <span className="relative z-10">{subPage.name}</span>
                 {isActive && (
@@ -70,9 +83,9 @@ export function DataSubmenu() {
         <div className="xl:hidden flex items-center justify-center py-1 overflow-x-auto scrollbar-hide">
           <div className="flex items-center flex-wrap justify-start gap-1 py-1">
             {dataSubPages.map((subPage, _index) => {
-              const isActive = location.pathname === subPage.url || 
-                location.pathname.startsWith(subPage.url + '/');
-              const isComingSoon = subPage.name === "Ideciclo";
+              const isActive = !subPage.comingSoon && (location.pathname === subPage.url || 
+                location.pathname.startsWith(subPage.url + '/'));
+              const isComingSoon = subPage.comingSoon;
               
               if (isComingSoon) {
                 return <ComingSoonButton key={subPage.name} name={subPage.name} icon={subPage.icon} />;
@@ -87,7 +100,7 @@ export function DataSubmenu() {
                   }`}
                 >
                   {subPage.icon && (
-                    <img src={subPage.icon} alt="" className="w-6 h-6 object-contain brightness-0 invert" aria-hidden="true" />
+                    <img src={subPage.icon} alt="" className="w-6 h-6 object-contain" aria-hidden="true" />
                   )}
                   <span className="relative z-10">{subPage.name}</span>
                   {isActive && (
