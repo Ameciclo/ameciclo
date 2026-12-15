@@ -68,12 +68,6 @@ const Card = ({
         </div>
       )}
       
-      {comingSoon && (
-        <div className="absolute top-3 right-3 bg-yellow-500 text-white px-3 py-1 rounded-full text-xs font-bold shadow-lg">
-          Em breve
-        </div>
-      )}
-      
       <div className="flex items-start gap-4 mb-4">
         {src && src !== "" && (
           <img
@@ -94,7 +88,11 @@ const Card = ({
         {displayText}
       </p>
       
-      {!comingSoon && (
+      {comingSoon ? (
+        <div className="mt-4 flex items-center text-yellow-600 font-semibold text-sm select-none">
+          <span>Em breve</span>
+        </div>
+      ) : (
         <div className="mt-4 flex items-center text-ameciclo font-medium text-sm group-hover:translate-x-1 transition-transform">
           <span>Acessar</span>
           <ExternalLink size={16} className="ml-1" />
