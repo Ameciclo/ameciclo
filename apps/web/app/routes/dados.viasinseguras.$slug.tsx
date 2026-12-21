@@ -15,11 +15,11 @@ export const Route = createFileRoute("/dados/viasinseguras/$slug")({
     if (unavailable) throw new Error("Os dados das vias inseguras não estão disponíveis agora.");
     return { name: via?.street.name ?? "" };
   },
-  head: ({ loaderData }) =>
+  head: ({ params, loaderData }) =>
     seo({
       title: `${loaderData?.name ?? "Via"} - Vias Inseguras - Ameciclo`,
       description: `Chamados do SAMU por sinistro de trânsito em ${loaderData?.name ?? "uma via do Recife"}: quantos, em que anos e de que tipo.`,
-      pathname: `/dados/viasinseguras/${loaderData ? encodeURIComponent(loaderData.name) : ""}`,
+      pathname: `/dados/viasinseguras/${params.slug}`,
     }),
   component: ViaRoute,
   pendingComponent: () => <RouteLoading label="Carregando a via..." />,
