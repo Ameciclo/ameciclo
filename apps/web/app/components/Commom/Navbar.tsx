@@ -10,7 +10,8 @@ import { DataSubmenu } from "./NavBar/DataSubmenu";
 //   { name: "Orçamentário", url: "/dados/orcamento-mobilidade", comingSoon: true },
 //   { name: "Multas", url: "/dados/multas", comingSoon: true },
 //   { name: "Memorial", url: "/dados/memorial", comingSoon: true },
-const dataSubPages = [
+type DataSubPage = { name: string; url: string; comingSoon?: boolean };
+const dataSubPages: DataSubPage[] = [
   { name: "Publicações", url: "/dados/documentos" },
   { name: "Contagens", url: "/dados/contagens" },
   { name: "Perfil", url: "/dados/perfil" },
@@ -35,7 +36,6 @@ export const Navbar = ({ pages }: any) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSubmenuVisible, setIsSubmenuVisible] = useState(false);
   const location = useRouterState({ select: (s) => s.location });
-  const isCicloDadosPage = location.pathname === '/dados/ciclodados';
 
   useEffect(() => {
     const handleScroll = () => {
@@ -60,10 +60,6 @@ export const Navbar = ({ pages }: any) => {
       document.removeEventListener("click", handleClickOutside);
     };
   }, []);
-
-  if (isCicloDadosPage) {
-    return null;
-  }
 
   return (
     <>

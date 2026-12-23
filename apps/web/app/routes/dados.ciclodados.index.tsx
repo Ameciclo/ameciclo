@@ -82,10 +82,10 @@ function CicloDados() {
   return (
     <CicloDadosErrorBoundary>
       <ClientOnly fallback={<CicloDadosLoader />}>
-        <div className="flex flex-col h-screen w-full overflow-hidden" style={{height: '100vh', maxHeight: '100vh', maxWidth: '100vw'}}>
+        <div className="flex flex-col w-full overflow-hidden" style={{height: 'calc(100vh - 56px)', maxHeight: 'calc(100vh - 56px)', maxWidth: '100vw'}}>
           <CicloDadosHeader onZoomToStreet={handleZoomToStreet} />
 
-          <div className="flex flex-1 overflow-hidden" style={{height: 'calc(100vh - 64px)'}}>
+          <div className="flex flex-1 overflow-hidden min-h-0">
             <LeftSidebar selection={selection} />
 
             <main className="flex-1 relative">

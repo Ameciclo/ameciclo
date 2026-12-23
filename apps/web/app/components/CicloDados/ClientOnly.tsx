@@ -21,7 +21,7 @@ export function ClientOnly({ children, fallback = null }: ClientOnlyProps) {
 
 export function CicloDadosLoader() {
   return (
-    <div className="flex flex-col h-screen w-full overflow-hidden bg-gray-50">
+    <div className="flex flex-col w-full overflow-hidden bg-gray-50" style={{ height: 'calc(100vh - 56px)' }}>
       <div className="h-16 bg-white border-b flex items-center justify-center">
         <div className="animate-pulse flex space-x-4">
           <div className="rounded-full bg-gray-300 h-4 w-4"></div>

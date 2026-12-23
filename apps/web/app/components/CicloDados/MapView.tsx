@@ -352,7 +352,7 @@ export function MapView({
 
   return (
     <div 
-      style={{height: 'calc(100vh - 64px)'}} 
+      style={{height: '100%'}}
       className="relative flex flex-col"
       role="application"
       aria-label="Mapa interativo de dados de ciclomobilidade do Recife"
