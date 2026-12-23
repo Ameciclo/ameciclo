@@ -4,7 +4,15 @@ import { AmecicloMap } from "~/components/Commom/Maps/AmecicloMap";
 
 import { MapPin, Bike, UserCheck, Search } from 'lucide-react';
 import { createClusters } from './utils/clustering';
+import { pieMarker } from './utils/pieMarker';
 import { searchStreets, type StreetMatch } from './streets.service';
+
+// Anel do marcador de perfil colorido pelo ano da edição.
+const YEAR_COLORS: Record<string, string> = {
+  "2018": "#0d9488",
+  "2021": "#f97316",
+  "2024": "#8B5CF6",
+};
 import { useBicicletarios } from './hooks/useBicicletarios';
 import { useBikePE } from './hooks/useBikePE';
 import { useCyclingMap } from './hooks/useCyclingMap';
@@ -27,6 +35,7 @@ interface MapViewProps {
   selectedRaca?: string;
   selectedSocio?: string;
   selectedDias?: string;
+  selectedPerfilMetric?: string;
   pdcOptions: Array<{ name: string; apiKey: string }>;
   contagemData: any;
   getContagemIcon: (count: number) => React.ReactNode;
@@ -52,6 +61,7 @@ export function MapView({
   selectedRaca,
   selectedSocio,
   selectedDias,
+  selectedPerfilMetric,
   contagemData,
   pdcOptions,
   externalViewState,
@@ -916,30 +926,80 @@ export function MapView({
                   latitude: item.geometry.coordinates[1],
                   longitude: item.geometry.coordinates[0]
                 },
-                customIcon: (
-                  <div className="relative" style={{ transform: `scale(${scaleSize})` }}>
-                    <div className="bg-purple-500 text-white px-2 py-1 rounded-lg shadow-lg border-2 border-purple-700 flex items-center gap-1 min-w-[50px] justify-center">
-                      <UserCheck size={12} className="text-white" />
-                      <div className="flex flex-col items-center">
-                        <span className="text-xs font-bold">{totalResponses}</span>
-                        <span className="text-[10px] font-medium text-white">
-                          {item.properties.items?.[0]?.properties?.survey_year || new Date().getFullYear()}
-                        </span>
+                customIcon: (() => {
+                  if (item.isCluster) {
+                    return (
+                      <div className="relative" style={{ transform: `scale(${scaleSize})` }}>
+                        <div className="bg-purple-500 text-white px-2 py-1 rounded-full shadow-lg border-2 border-purple-700 flex items-center gap-1 min-w-[44px] justify-center">
+                          <UserCheck size={12} className="text-white" />
+                          <span className="text-xs font-bold">{item.properties.count}</span>
+                        </div>
+                        <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                          <div className="w-0 h-0 border-l-[6px] border-r-[6px] border-t-[6px] border-l-transparent border-r-transparent border-t-purple-500"></div>
+                        </div>
                       </div>
-                      {item.isCluster && item.properties.count > 1 && (
-                        <span className="text-[8px] bg-purple-500 text-white border border-purple-700 rounded-full px-1 ml-1">
-                          {item.properties.count}
-                        </span>
-                      )}
-                    </div>
-                    <div className="absolute top-full left-1/2 transform -translate-x-1/2">
-                      <div className="w-0 h-0 border-l-[6px] border-r-[6px] border-t-[6px] border-l-transparent border-r-transparent border-t-purple-500"></div>
-                      <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-px">
-                        <div className="w-0 h-0 border-l-[5px] border-r-[5px] border-t-[5px] border-l-transparent border-r-transparent border-t-purple-700"></div>
+                    );
+                  }
+
+                  const metric = selectedPerfilMetric || 'acidentes';
+                  const pointProps = item.properties.items?.[0]?.properties || {};
+                  const surveyYear = pointProps.survey_year || '';
+                  const ringColor = YEAR_COLORS[surveyYear] || 'white';
+                  const svgSize = 72;
+                  const noDataSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${svgSize}" height="${svgSize}" viewBox="0 0 ${svgSize} ${svgSize}"><circle cx="${svgSize/2}" cy="${svgSize/2}" r="26" fill="#e5e7eb" /><circle cx="${svgSize/2}" cy="${svgSize/2}" r="26" fill="none" stroke="${ringColor}" stroke-width="2" /><text x="${svgSize/2}" y="${svgSize/2}" text-anchor="middle" dominant-baseline="central" font-size="14" font-family="sans-serif" fill="#9ca3af">?</text></svg>`;
+                  const svgStr = (() => {
+                    if (metric === 'acidentes') {
+                      const pct = pointProps.accidents_percentage || 0;
+                      return pieMarker([
+                        { label: 'Sinistro', value: pct },
+                        { label: 'Sem sinistro', value: 100 - pct },
+                      ], 26, svgSize, ['#F97316', '#d1d5db'], ringColor);
+                    }
+                    if (metric === 'idades' && pointProps.age_ranges && Object.keys(pointProps.age_ranges).length > 0) {
+                      const items = Object.entries(pointProps.age_ranges as Record<string, number>)
+                        .sort(([a], [b]) => {
+                          const order = ['18-25','26-35','36-45','46-60','60+'];
+                          return order.indexOf(a) - order.indexOf(b);
+                        })
+                        .map(([label, value]) => ({ label, value }));
+                      if (items.length > 0) return pieMarker(items, 26, svgSize, ['#3B82F6', '#60A5FA', '#93C5FD', '#BFDBFE', '#DBEAFE'], ringColor);
+                    }
+                    if (metric === 'motivacao' && pointProps.motivations && Object.keys(pointProps.motivations).length > 0) {
+                      const items = Object.entries(pointProps.motivations as Record<string, number>).map(([label, value]) => ({ label, value }));
+                      if (items.length > 0) return pieMarker(items, 26, svgSize, ['#F97316', '#8B5CF6', '#3B82F6', '#10B981', '#6B7280'], ringColor);
+                    }
+                    if (metric === 'problemas' && pointProps.issues && Object.keys(pointProps.issues).length > 0) {
+                      const items = Object.entries(pointProps.issues as Record<string, number>).map(([label, value]) => ({ label, value }));
+                      if (items.length > 0) return pieMarker(items, 26, svgSize, ['#EF4444', '#F97316', '#EAB308', '#8B5CF6', '#6B7280', '#9CA3AF'], ringColor);
+                    }
+                    if (metric === 'renda' && pointProps.income_distribution && Object.keys(pointProps.income_distribution).length > 0) {
+                      const items = Object.entries(pointProps.income_distribution as Record<string, number>).map(([label, value]) => ({ label, value }));
+                      if (items.length > 0) return pieMarker(items, 26, svgSize, ['#F59E0B', '#F97316', '#EF4444', '#10B981'], ringColor);
+                    }
+                    if (metric === 'escolaridade' && pointProps.schooling_distribution && Object.keys(pointProps.schooling_distribution).length > 0) {
+                      const items = Object.entries(pointProps.schooling_distribution as Record<string, number>).map(([label, value]) => ({ label, value }));
+                      if (items.length > 0) return pieMarker(items, 26, svgSize, ['#6366F1', '#8B5CF6', '#A78BFA', '#C4B5FD'], ringColor);
+                    }
+                    if (metric === 'raca' && pointProps.color_race_distribution && Object.keys(pointProps.color_race_distribution).length > 0) {
+                      const items = Object.entries(pointProps.color_race_distribution as Record<string, number>).map(([label, value]) => ({ label, value }));
+                      if (items.length > 0) return pieMarker(items, 26, svgSize, ['#1f2937', '#78350f', '#fef3c7', '#92400e'], ringColor);
+                    }
+                    return noDataSvg;
+                  })();
+
+                  return (
+                    <div className="relative" style={{ transform: `scale(${scaleSize})` }}>
+                      <div
+                        className="rounded-full shadow-lg border-2 flex items-center justify-center bg-white"
+                        style={{ width: svgSize, height: svgSize, borderColor: ringColor }}
+                        dangerouslySetInnerHTML={{ __html: svgStr }}
+                      />
+                      <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                        <div className="w-0 h-0 border-l-[6px] border-r-[6px] border-t-[6px] border-l-transparent border-r-transparent border-t-gray-400"></div>
                       </div>
                     </div>
-                  </div>
-                ),
+                  );
+                })(),
                 onClick: () => {
                   if (item.isCluster) {
                     handleClusterClick(item);
@@ -959,7 +1019,14 @@ export function MapView({
                         male_percentage: point?.male_percentage,
                         female_percentage: point?.female_percentage,
                         accidents_percentage: point?.accidents_percentage,
-                        top_motivation: point?.top_motivation
+                        top_motivation: point?.top_motivation,
+                        top_issue: point?.top_issue,
+                        motivations: point?.motivations,
+                        issues: point?.issues,
+                        age_ranges: point?.age_ranges,
+                        income_distribution: point?.income_distribution,
+                        schooling_distribution: point?.schooling_distribution,
+                        color_race_distribution: point?.color_race_distribution,
                       }
                     };
                     

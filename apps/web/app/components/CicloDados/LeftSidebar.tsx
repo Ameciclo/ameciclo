@@ -42,13 +42,6 @@ function OptionBadge({ group, option }: { group: LayerGroupId; option: LayerOpti
       </div>
     );
   }
-  if (group === 'perfil') {
-    return (
-      <div className="rounded-sm border-2 border-purple-700 bg-purple-500 px-1 py-0.5 text-[8px] font-bold text-white" aria-hidden="true">
-        Edição
-      </div>
-    );
-  }
   return null;
 }
 
@@ -99,6 +92,101 @@ function OptionItem({
   );
 }
 
+// Métricas de coloração dos pontos de perfil no mapa ("Colorir por") e a legenda de cada uma.
+const PERFIL_METRICS: Array<{ key: string; label: string; color: string; legend: Array<{ color: string; label: string }> }> = [
+  {
+    key: 'acidentes', label: 'Sinistros', color: '#F97316',
+    legend: [
+      { color: '#F97316', label: 'Sinistro' },
+      { color: '#d1d5db', label: 'Sem sinistro' },
+    ],
+  },
+  {
+    key: 'motivacao', label: 'Motivação', color: '#8B5CF6',
+    legend: [
+      { color: '#F97316', label: 'Rápido/prático' },
+      { color: '#8B5CF6', label: 'Mais barato' },
+      { color: '#3B82F6', label: 'Mais saudável' },
+      { color: '#10B981', label: 'Ambiental' },
+    ],
+  },
+  {
+    key: 'idades', label: 'Idades', color: '#3B82F6',
+    legend: [
+      { color: '#3B82F6', label: '18-25' },
+      { color: '#60A5FA', label: '26-35' },
+      { color: '#93C5FD', label: '36-45' },
+      { color: '#BFDBFE', label: '46-60' },
+      { color: '#DBEAFE', label: '60+' },
+    ],
+  },
+  {
+    key: 'renda', label: 'Renda', color: '#F59E0B',
+    legend: [
+      { color: '#10B981', label: 'Até 1 SM' },
+      { color: '#F59E0B', label: '1 a 2 SM' },
+      { color: '#F97316', label: '2 a 5 SM' },
+      { color: '#EF4444', label: '+5 SM' },
+    ],
+  },
+  {
+    key: 'escolaridade', label: 'Escolaridade', color: '#6366F1',
+    legend: [
+      { color: '#6366F1', label: 'Fundamental' },
+      { color: '#8B5CF6', label: 'Médio' },
+      { color: '#A78BFA', label: 'Superior' },
+      { color: '#C4B5FD', label: 'Pós-grad' },
+    ],
+  },
+  {
+    key: 'raca', label: 'Raça/Cor', color: '#1f2937',
+    legend: [
+      { color: '#1f2937', label: 'Preta' },
+      { color: '#78350f', label: 'Parda' },
+      { color: '#fef3c7', label: 'Branca' },
+      { color: '#92400e', label: 'Indígena' },
+    ],
+  },
+];
+
+function PerfilMetricSelector({ metric, onChange }: { metric?: string; onChange?: (metric: string) => void }) {
+  const current = PERFIL_METRICS.find((m) => m.key === metric) ?? PERFIL_METRICS[0];
+  return (
+    <div className="mt-2 border-t pt-2">
+      <p className="mb-1.5 text-[11px] text-gray-400">Colorir por:</p>
+      <div className="space-y-1">
+        {PERFIL_METRICS.map((m) => (
+          <button
+            key={m.key}
+            type="button"
+            onClick={() => onChange?.(m.key)}
+            className={`block w-full cursor-pointer rounded-sm p-2 text-left transition-all duration-200 ${
+              m.key === current.key ? 'border border-teal-200 bg-teal-50 shadow-xs' : 'border border-transparent hover:bg-gray-50'
+            }`}
+            aria-pressed={m.key === current.key}
+          >
+            <span className="flex items-center gap-2">
+              <span className="shrink-0">
+                {m.key === current.key ? <Eye className="size-4 text-teal-600" aria-hidden="true" /> : <EyeOff className="size-4 text-gray-400" aria-hidden="true" />}
+              </span>
+              <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: m.color }} aria-hidden="true" />
+              <span className={`text-sm ${m.key === current.key ? 'font-medium text-teal-700' : 'text-gray-700'}`}>{m.label}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-1 pt-1">
+        {current.legend.map((c) => (
+          <span key={c.label} className="flex items-center gap-1 text-[11px] text-gray-600">
+            <span className="inline-block size-2 rounded-full" style={{ backgroundColor: c.color }} aria-hidden="true" />
+            {c.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function groupToggleAction(selectedCount: number, totalCount: number) {
   const allSelected = selectedCount === totalCount;
   return {
@@ -113,11 +201,15 @@ function Group({
   selection,
   open,
   onOpenChange,
+  perfilMetric,
+  onPerfilMetricChange,
 }: {
   group: LayerGroup;
   selection: LayerSelection;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  perfilMetric?: string;
+  onPerfilMetricChange?: (metric: string) => void;
 }) {
   const Icon = group.icon;
   const on = group.options.filter((o) => selection.isOn(group.id, o.name)).length;
@@ -153,22 +245,48 @@ function Group({
       </div>
       <CollapsibleContent>
         <div className="space-y-1 px-2 pb-2">
-          {group.options.map((option) => (
-            <OptionItem
-              key={option.name}
-              group={group.id}
-              option={option}
-              isOn={selection.isOn(group.id, option.name)}
-              onToggle={() => selection.toggle(group.id, option.name)}
-            />
-          ))}
+          {group.id === 'perfil' ? (
+            <div className="flex flex-wrap gap-1.5">
+              {group.options.map((option) => {
+                const isOn = selection.isOn(group.id, option.name);
+                return (
+                  <button
+                    key={option.name}
+                    type="button"
+                    onClick={() => selection.toggle(group.id, option.name)}
+                    className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      isOn
+                        ? 'border-purple-700 bg-purple-500 text-white shadow-xs'
+                        : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'
+                    }`}
+                    title={isOn ? `Ocultar edição ${option.name}` : `Exibir edição ${option.name}`}
+                    aria-pressed={isOn}
+                    aria-label={`${isOn ? 'Ocultar' : 'Exibir'} ${option.name}`}
+                  >
+                    {option.name}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            group.options.map((option) => (
+              <OptionItem
+                key={option.name}
+                group={group.id}
+                option={option}
+                isOn={selection.isOn(group.id, option.name)}
+                onToggle={() => selection.toggle(group.id, option.name)}
+              />
+            ))
+          )}
+          {group.id === 'perfil' && <PerfilMetricSelector metric={perfilMetric} onChange={onPerfilMetricChange} />}
         </div>
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-export function LeftSidebar({ selection }: { selection: LayerSelection }) {
+export function LeftSidebar({ selection, perfilMetric, onPerfilMetricChange }: { selection: LayerSelection; perfilMetric?: string; onPerfilMetricChange?: (metric: string) => void }) {
   const { sidebarOpen: isOpen, setSidebarOpen, allOn, setAll } = selection;
 
   // Seções começam colapsadas; o conjunto controla o estado de todas para o botão de expandir/recolher todas.
@@ -235,6 +353,8 @@ export function LeftSidebar({ selection }: { selection: LayerSelection }) {
             selection={selection}
             open={openGroups.has(group.id)}
             onOpenChange={(open) => toggleGroup(group.id, open)}
+            perfilMetric={perfilMetric}
+            onPerfilMetricChange={onPerfilMetricChange}
           />
         ))}
       </div>

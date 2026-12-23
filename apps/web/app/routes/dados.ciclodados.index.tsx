@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { CicloDadosErrorBoundary } from '~/components/CicloDados/ErrorBoundary';
 import { ClientOnly, CicloDadosLoader } from '~/components/CicloDados/ClientOnly';
 import { useCicloDadosMap } from '~/components/CicloDados/hooks/useCicloDadosMap';
@@ -78,11 +79,14 @@ function CicloDados() {
   const selection = useLayerSelection();
   const contagemMapData = generateContagemData(selection.selected('contagem'), processedContagemData);
 
+  // Métrica de coloração dos pontos de perfil no mapa ("Colorir por" na sidebar).
+  const [perfilMetric, setPerfilMetric] = useState('acidentes');
+
   return (
     <CicloDadosErrorBoundary>
       <ClientOnly fallback={<CicloDadosLoader />}>
         <div className="flex w-full overflow-hidden" style={{height: 'calc(100vh - 56px)', maxHeight: 'calc(100vh - 56px)', maxWidth: '100vw'}}>
-          <LeftSidebar selection={selection} />
+          <LeftSidebar selection={selection} perfilMetric={perfilMetric} onPerfilMetricChange={setPerfilMetric} />
 
           <main className="flex-1 relative">
               <MapView
@@ -91,6 +95,7 @@ function CicloDados() {
                 selectedContagem={selection.selected('contagem')}
                 selectedEstacionamento={selection.selected('estacionamento')}
                 selectedAno={selection.selected('perfil')}
+                selectedPerfilMetric={perfilMetric}
                 pdcOptions={pdcOptions}
                 contagemData={contagemMapData}
                 getContagemIcon={getContagemIcon}
