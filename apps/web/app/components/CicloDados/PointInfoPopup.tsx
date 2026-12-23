@@ -404,7 +404,7 @@ export function PointInfoPopup({ lat, lng, onClose, initialTab = 'resumo' }: Poi
 
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-3xl max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:z-[10000] max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:p-4">
         <span ref={syncUrl} hidden />
         <DialogHeader className="pr-8 text-left">
           <DialogTitle className="flex items-center gap-2">
