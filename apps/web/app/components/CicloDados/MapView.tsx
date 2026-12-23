@@ -432,7 +432,10 @@ export function MapView({
             {isSelectionMode ? 'Cancelar seleção' : 'Selecionar ponto'}
           </span>
         </button>
+      </div>
 
+      {/* Busca de rua no topo central do mapa */}
+      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-60 flex flex-col items-center gap-2 w-72">
         {selectedStreet && (
           <div className="bg-red-500 text-white px-3 py-1 rounded-full text-sm font-medium border-2 border-red-600 shadow-lg flex items-center gap-2 w-fit">
             <span>📍 {selectedStreet}</span>
@@ -449,7 +452,7 @@ export function MapView({
           </div>
         )}
 
-        <div className="relative w-56" ref={searchRef}>
+        <div className="relative w-full" ref={searchRef}>
           <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 z-10" size={14} />
           <input
             type="text"
