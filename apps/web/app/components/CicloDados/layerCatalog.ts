@@ -28,13 +28,13 @@ export const estacionamentoOptions = ['Bicicletários', 'Estações de Bike PE']
 export const perfilOptions = ['2024', '2021', '2018', '2015'];
 
 export const GROUPS: LayerGroup[] = [
-  { id: 'infra', title: 'Infraestrutura cicloviária', icon: Route, options: infraOptions },
   { id: 'contagem', title: 'Contagem de ciclistas', icon: Users, options: contagemOptions.map((name) => ({ name })) },
-  { id: 'pdc', title: 'Plano Diretor Cicloviário', icon: MapPin, options: pdcOptions },
-  { id: 'estacionamento', title: 'Estacionamento e compartilhamento', icon: ParkingSquare, options: estacionamentoOptions.map((name) => ({ name })) },
   { id: 'perfil', title: 'Perfil de ciclistas', icon: User, options: perfilOptions.map((name) => ({ name })) },
-  { id: 'infracao', title: 'Infrações de trânsito', icon: AlertTriangle, options: [], comingSoon: true },
   { id: 'sinistro', title: 'Sinistro com vítima', icon: AlertTriangle, options: [], comingSoon: true },
+  { id: 'infracao', title: 'Infrações de trânsito', icon: AlertTriangle, options: [], comingSoon: true },
+  { id: 'infra', title: 'Infraestrutura cicloviária', icon: Route, options: infraOptions },
+  { id: 'estacionamento', title: 'Estacionamento e compartilhamento', icon: ParkingSquare, options: estacionamentoOptions.map((name) => ({ name })) },
+  { id: 'pdc', title: 'Plano Diretor Cicloviário', icon: MapPin, options: pdcOptions },
   { id: 'rota', title: 'Rota', icon: Navigation, options: [], comingSoon: true },
   { id: 'ideciclo', title: 'IDECiclo', icon: BarChart3, options: [], comingSoon: true },
 ];
