@@ -31,10 +31,20 @@ function Swatch({ option, group }: { option: LayerOption; group: LayerGroup['id'
   );
 }
 
+export function groupToggleAction(selectedCount: number, totalCount: number) {
+  const allSelected = selectedCount === totalCount;
+  return {
+    allSelected,
+    setAllTo: !allSelected,
+    label: allSelected ? 'Ocultar tudo' : 'Exibir tudo',
+  };
+}
+
 function Group({ group, selection }: { group: LayerGroup; selection: LayerSelection }) {
   const [open, setOpen] = useState(!group.comingSoon);
   const Icon = group.icon;
   const on = group.options.filter((o) => selection.isOn(group.id, o.name)).length;
+  const toggle = groupToggleAction(on, group.options.length);
 
   return (
     <Collapsible open={open && !group.comingSoon} onOpenChange={setOpen} className="rounded-lg border bg-white">
@@ -54,12 +64,12 @@ function Group({ group, selection }: { group: LayerGroup; selection: LayerSelect
         {!group.comingSoon && (
           <button
             type="button"
-            onClick={() => selection.setAll(on < group.options.length, group.id)}
+            onClick={() => selection.setAll(toggle.setAllTo, group.id)}
             className="rounded-sm p-1 text-gray-500 hover:text-gray-900"
-            aria-label={on > 0 ? `Ocultar tudo em ${group.title}` : `Exibir tudo em ${group.title}`}
-            title={on > 0 ? 'Ocultar tudo' : 'Exibir tudo'}
+            aria-label={`${toggle.label} em ${group.title}`}
+            title={toggle.label}
           >
-            {on > 0 ? <Eye className="size-4 text-teal-600" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
+            {toggle.allSelected ? <Eye className="size-4 text-teal-600" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
           </button>
         )}
       </div>
