@@ -1,4 +1,3 @@
-export { CicloDadosHeader } from './CicloDadosHeader';
 export { LeftSidebar } from './LeftSidebar';
 export { MapView } from './MapView';
 export { ApiStatusIndicator } from './ApiStatusIndicator';

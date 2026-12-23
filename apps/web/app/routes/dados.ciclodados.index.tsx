@@ -5,7 +5,6 @@ import { ClientOnly, CicloDadosLoader } from '~/components/CicloDados/ClientOnly
 import { useCicloDadosMap } from '~/components/CicloDados/hooks/useCicloDadosMap';
 import { useProcessedData } from '~/components/CicloDados/hooks/useProcessedData';
 import {
-  CicloDadosHeader,
   LeftSidebar,
   MapView,
   useLayerSelection,
@@ -82,13 +81,10 @@ function CicloDados() {
   return (
     <CicloDadosErrorBoundary>
       <ClientOnly fallback={<CicloDadosLoader />}>
-        <div className="flex flex-col w-full overflow-hidden" style={{height: 'calc(100vh - 56px)', maxHeight: 'calc(100vh - 56px)', maxWidth: '100vw'}}>
-          <CicloDadosHeader onZoomToStreet={handleZoomToStreet} />
+        <div className="flex w-full overflow-hidden" style={{height: 'calc(100vh - 56px)', maxHeight: 'calc(100vh - 56px)', maxWidth: '100vw'}}>
+          <LeftSidebar selection={selection} />
 
-          <div className="flex flex-1 overflow-hidden min-h-0">
-            <LeftSidebar selection={selection} />
-
-            <main className="flex-1 relative">
+          <main className="flex-1 relative">
               <MapView
                 selectedInfra={selection.selected('infra')}
                 selectedPdc={selection.selected('pdc')}
@@ -105,9 +101,9 @@ function CicloDados() {
                 perfilCiclistasData={processedPerfilData}
                 autoOpenPopup={autoOpenPopup}
                 onPopupOpened={() => setAutoOpenPopup(null)}
+                onZoomToStreet={handleZoomToStreet}
               />
             </main>
-          </div>
         </div>
       </ClientOnly>
     </CicloDadosErrorBoundary>

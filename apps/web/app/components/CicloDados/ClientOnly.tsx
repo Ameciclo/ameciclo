@@ -21,16 +21,7 @@ export function ClientOnly({ children, fallback = null }: ClientOnlyProps) {
 
 export function CicloDadosLoader() {
   return (
-    <div className="flex flex-col w-full overflow-hidden bg-gray-50" style={{ height: 'calc(100vh - 56px)' }}>
-      <div className="h-16 bg-white border-b flex items-center justify-center">
-        <div className="animate-pulse flex space-x-4">
-          <div className="rounded-full bg-gray-300 h-4 w-4"></div>
-          <div className="flex-1 space-y-2 py-1">
-            <div className="h-2 bg-gray-300 rounded-sm w-24"></div>
-          </div>
-        </div>
-      </div>
-      
+    <div className="flex w-full overflow-hidden bg-gray-50" style={{ height: 'calc(100vh - 56px)' }}>
       <div className="flex flex-1">
         {/* Aba lateral esquerda - apenas no desktop */}
         <div className="hidden md:block w-80 bg-white border-r p-4">

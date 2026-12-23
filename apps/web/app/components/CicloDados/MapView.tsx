@@ -2,8 +2,9 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { AmecicloMap } from "~/components/Commom/Maps/AmecicloMap";
 
-import { MapPin, Bike, UserCheck } from 'lucide-react';
+import { MapPin, Bike, UserCheck, Search } from 'lucide-react';
 import { createClusters } from './utils/clustering';
+import { searchStreets, type StreetMatch } from './streets.service';
 import { useBicicletarios } from './hooks/useBicicletarios';
 import { useBikePE } from './hooks/useBikePE';
 import { useCyclingMap } from './hooks/useCyclingMap';
@@ -33,6 +34,7 @@ interface MapViewProps {
   externalViewState?: {latitude: number, longitude: number, zoom: number};
   onMapMove?: (viewState: {latitude: number, longitude: number, zoom: number}) => void;
   highlightedStreet?: any;
+  onZoomToStreet?: (bounds: {north: number, south: number, east: number, west: number}, coordinates?: {lat: number, lng: number} | null, streetId?: string, streetName?: string) => void;
   perfilCiclistasData?: any;
   autoOpenPopup?: {lat: number, lng: number} | null;
   onPopupOpened?: () => void;
@@ -55,6 +57,7 @@ export function MapView({
   externalViewState,
   onMapMove,
   highlightedStreet,
+  onZoomToStreet,
   perfilCiclistasData,
   autoOpenPopup,
   onPopupOpened
@@ -67,6 +70,56 @@ export function MapView({
   const [showPointInfo, setShowPointInfo] = useState<{ lat: number; lng: number; initialTab?: string; extraData?: any } | null>(null);
   const [dragPanEnabled, setDragPanEnabled] = useState(true);
   const [clusterTooltip, setClusterTooltip] = useState<{ show: boolean; count: number; x: number; y: number }>({ show: false, count: 0, x: 0, y: 0 });
+
+  // Busca de rua (antes na barra superior do CicloDados; agora no canto do mapa).
+  const [searchTerm, setSearchTerm] = useState('');
+  const [streetSuggestions, setStreetSuggestions] = useState<StreetMatch[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [selectedStreet, setSelectedStreet] = useState('');
+  const searchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const timeoutId = setTimeout(async () => {
+      const query = searchTerm.trim();
+      if (query.length < 2) {
+        setStreetSuggestions([]);
+        return;
+      }
+      setIsSearching(true);
+      try {
+        setStreetSuggestions(await searchStreets(query));
+      } finally {
+        setIsSearching(false);
+      }
+    }, 300);
+    return () => clearTimeout(timeoutId);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleStreetSelect = (street: StreetMatch) => {
+    setSelectedStreet(street.name);
+    setSearchTerm('');
+    setShowSuggestions(false);
+    if (street.bounds) {
+      onZoomToStreet?.(street.bounds, street.coordinates ?? null, street.id, street.name);
+    }
+  };
+
+  const clearStreetSelection = () => {
+    setSelectedStreet('');
+    onZoomToStreet?.({ north: -8.04, south: -8.06, east: -34.87, west: -34.89 }, null, '', '');
+  };
+
   const [mapViewState, setMapViewState] = useState(() => externalViewState || { latitude: -8.0476, longitude: -34.8770, zoom: 11 });
 
   const [loadingLayers, setLoadingLayers] = useState<Set<string>>(new Set());
@@ -379,8 +432,62 @@ export function MapView({
             {isSelectionMode ? 'Cancelar seleção' : 'Selecionar ponto'}
           </span>
         </button>
-        
 
+        {selectedStreet && (
+          <div className="bg-red-500 text-white px-3 py-1 rounded-full text-sm font-medium border-2 border-red-600 shadow-lg flex items-center gap-2 w-fit">
+            <span>📍 {selectedStreet}</span>
+            <button
+              onClick={clearStreetSelection}
+              className="hover:bg-red-600 rounded-full p-1 transition-colors"
+              title="Limpar seleção"
+              aria-label="Limpar seleção de rua"
+            >
+              <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+                <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+              </svg>
+            </button>
+          </div>
+        )}
+
+        <div className="relative w-56" ref={searchRef}>
+          <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 z-10" size={14} />
+          <input
+            type="text"
+            placeholder="Buscar rua/avenida..."
+            value={searchTerm}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setShowSuggestions(true);
+            }}
+            onFocus={() => setShowSuggestions(true)}
+            className="pl-8 pr-2 py-1.5 rounded-lg border border-gray-200 text-gray-800 bg-white shadow-lg focus:outline-hidden focus:ring-2 focus:ring-teal-500 text-xs w-full"
+            aria-label="Buscar rua ou avenida no mapa"
+          />
+
+          {showSuggestions && searchTerm && (
+            <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-9999 max-h-48 overflow-y-auto">
+              {isSearching ? (
+                <div className="px-3 py-2 text-gray-500 text-xs flex items-center gap-2">
+                  <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-gray-500"></div>
+                  Buscando...
+                </div>
+              ) : streetSuggestions.length > 0 ? (
+                streetSuggestions.map((street) => (
+                  <button
+                    key={street.id}
+                    onClick={() => handleStreetSelect(street)}
+                    className="w-full text-left px-3 py-2 hover:bg-gray-100 text-gray-700 text-xs border-b border-gray-100 last:border-b-0"
+                  >
+                    <div className="font-medium">{street.name}</div>
+                    <div className="text-gray-500 text-xs">{street.municipality}</div>
+                  </button>
+                ))
+              ) : (
+                <div className="px-3 py-2 text-gray-500 text-xs">Nenhuma via encontrada</div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="flex-1 md:h-full">
