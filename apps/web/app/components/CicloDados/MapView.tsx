@@ -427,24 +427,67 @@ export function MapView({
         Use os filtros na lateral para visualizar diferentes camadas de dados.
         Clique em pontos do mapa para ver informações detalhadas.
       </div>
-      {/* Botão no canto superior esquerdo */}
-      <div className="absolute top-4 left-4 z-60 flex flex-col gap-2">
-        <button
-          onClick={toggleSelectionMode}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg shadow-lg font-medium transition-all duration-200 ${
-            isSelectionMode 
-              ? 'bg-red-500 text-white hover:bg-red-600' 
-              : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
-          }`}
-        >
-          <MapPin size={18} className={isSelectionMode ? 'text-white' : 'text-red-500'} />
-          <span className="text-sm">
-            {isSelectionMode ? 'Cancelar seleção' : 'Selecionar ponto'}
-          </span>
-        </button>
+      {/* Botão e busca de rua no canto superior esquerdo */}
+      <div className="absolute top-4 left-4 right-4 sm:right-auto z-60 flex flex-col gap-2 sm:w-56">
+        <div className="flex items-start gap-2 sm:contents">
+          <button
+            onClick={toggleSelectionMode}
+            className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 font-medium shadow-lg transition-all duration-200 sm:px-4 ${
+              isSelectionMode
+                ? 'bg-red-500 text-white hover:bg-red-600'
+                : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
+            }`}
+            aria-label={isSelectionMode ? 'Cancelar seleção' : 'Selecionar ponto'}
+            title={isSelectionMode ? 'Cancelar seleção' : 'Selecionar ponto'}
+          >
+            <MapPin size={18} className={isSelectionMode ? 'text-white' : 'text-red-500'} />
+            <span className="hidden text-sm sm:inline">
+              {isSelectionMode ? 'Cancelar seleção' : 'Selecionar ponto'}
+            </span>
+          </button>
 
-        {/* Busca de rua logo abaixo do botão de seleção */}
-        <div className="flex flex-col items-start gap-2 w-56">
+          {/* No celular a busca fica ao lado do botão; no desktop, embaixo */}
+          <div className="relative min-w-0 flex-1 sm:w-full" ref={searchRef}>
+            <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 z-10" size={14} />
+            <input
+              type="text"
+              placeholder="Buscar rua/avenida..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setShowSuggestions(true);
+              }}
+              onFocus={() => setShowSuggestions(true)}
+              className="pl-8 pr-2 py-2 sm:py-1.5 rounded-lg border border-gray-200 text-gray-800 bg-white shadow-lg focus:outline-hidden focus:ring-2 focus:ring-teal-500 text-xs w-full"
+              aria-label="Buscar rua ou avenida no mapa"
+            />
+
+            {showSuggestions && searchTerm && (
+              <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-9999 max-h-48 overflow-y-auto">
+                {isSearching ? (
+                  <div className="px-3 py-2 text-gray-500 text-xs flex items-center gap-2">
+                    <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-gray-500"></div>
+                    Buscando...
+                  </div>
+                ) : streetSuggestions.length > 0 ? (
+                  streetSuggestions.map((street) => (
+                    <button
+                      key={street.id}
+                      onClick={() => handleStreetSelect(street)}
+                      className="w-full text-left px-3 py-2 hover:bg-gray-100 text-gray-700 text-xs border-b border-gray-100 last:border-b-0"
+                    >
+                      <div className="font-medium">{street.name}</div>
+                      <div className="text-gray-500 text-xs">{street.municipality}</div>
+                    </button>
+                  ))
+                ) : (
+                  <div className="px-3 py-2 text-gray-500 text-xs">Nenhuma via encontrada</div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
         {selectedStreet && (
           <div className="bg-red-500 text-white px-3 py-1 rounded-full text-sm font-medium border-2 border-red-600 shadow-lg flex items-center gap-2 w-fit">
             <span>📍 {selectedStreet}</span>
@@ -460,47 +503,6 @@ export function MapView({
             </button>
           </div>
         )}
-
-        <div className="relative w-full" ref={searchRef}>
-          <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 z-10" size={14} />
-          <input
-            type="text"
-            placeholder="Buscar rua/avenida..."
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setShowSuggestions(true);
-            }}
-            onFocus={() => setShowSuggestions(true)}
-            className="pl-8 pr-2 py-1.5 rounded-lg border border-gray-200 text-gray-800 bg-white shadow-lg focus:outline-hidden focus:ring-2 focus:ring-teal-500 text-xs w-full"
-            aria-label="Buscar rua ou avenida no mapa"
-          />
-
-          {showSuggestions && searchTerm && (
-            <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-9999 max-h-48 overflow-y-auto">
-              {isSearching ? (
-                <div className="px-3 py-2 text-gray-500 text-xs flex items-center gap-2">
-                  <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-gray-500"></div>
-                  Buscando...
-                </div>
-              ) : streetSuggestions.length > 0 ? (
-                streetSuggestions.map((street) => (
-                  <button
-                    key={street.id}
-                    onClick={() => handleStreetSelect(street)}
-                    className="w-full text-left px-3 py-2 hover:bg-gray-100 text-gray-700 text-xs border-b border-gray-100 last:border-b-0"
-                  >
-                    <div className="font-medium">{street.name}</div>
-                    <div className="text-gray-500 text-xs">{street.municipality}</div>
-                  </button>
-                ))
-              ) : (
-                <div className="px-3 py-2 text-gray-500 text-xs">Nenhuma via encontrada</div>
-              )}
-            </div>
-          )}
-        </div>
-        </div>
       </div>
 
       <div className="flex-1 md:h-full">
