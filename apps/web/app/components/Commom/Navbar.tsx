@@ -106,7 +106,7 @@ export const Navbar = ({ pages }: any) => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="lg:hidden fixed inset-0 bg-black/50 z-50"
+              className="lg:hidden fixed inset-0 bg-black/50 z-[90]"
               onClick={() => setIsMenuOpen(false)}
             />
             <motion.div
@@ -114,7 +114,7 @@ export const Navbar = ({ pages }: any) => {
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ type: "tween", duration: 0.3, ease: "easeInOut" }}
-              className="lg:hidden fixed top-0 right-0 h-full w-80 max-w-[85vw] bg-ameciclo shadow-2xl z-60 overflow-y-auto"
+              className="lg:hidden fixed top-0 right-0 h-full w-80 max-w-[85vw] bg-ameciclo shadow-2xl z-[100] overflow-y-auto"
             >
               <SmallMenu pages={pages} closeMenu={() => setIsMenuOpen(false)} />
             </motion.div>
@@ -224,22 +224,33 @@ function SmallMenu({ pages, closeMenu }: any) {
               >
                 {isDadosPage ? (
                   <div>
-                    <button
-                      onClick={() => setIsDataSubmenuOpen(!isDataSubmenuOpen)}
-                      className={`w-full flex items-center justify-between px-4 py-3 rounded-lg text-white uppercase font-medium transition-all duration-200 ${
-                        isActive 
-                          ? 'bg-white/20 font-bold' 
-                          : 'hover:bg-white/10'
+                    <div
+                      className={`flex items-center rounded-lg transition-all duration-200 ${
+                        isActive ? 'bg-white/20' : 'hover:bg-white/10'
                       }`}
-                      aria-label={`${page.name} - ${isDataSubmenuOpen ? 'Fechar submenu' : 'Abrir submenu'}`}
-                      aria-expanded={isDataSubmenuOpen}
-                      aria-controls="dados-submenu-mobile"
                     >
-                      <span>{page.name}</span>
-                      <svg className={`w-4 h-4 transition-transform duration-200 ${isDataSubmenuOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                      </svg>
-                    </button>
+                      <Link
+                        to={page.url}
+                        className={`flex-1 px-4 py-3 text-white uppercase font-medium ${isActive ? 'font-bold' : ''}`}
+                        onClick={handleLinkClick}
+                        preload="intent"
+                        aria-current={isActive ? 'page' : undefined}
+                      >
+                        {page.name}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setIsDataSubmenuOpen(!isDataSubmenuOpen)}
+                        className="mr-1 rounded-md p-3 text-white transition-colors hover:bg-white/10"
+                        aria-label={`${page.name} - ${isDataSubmenuOpen ? 'Fechar submenu' : 'Abrir submenu'}`}
+                        aria-expanded={isDataSubmenuOpen}
+                        aria-controls="dados-submenu-mobile"
+                      >
+                        <svg className={`w-4 h-4 transition-transform duration-200 ${isDataSubmenuOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </button>
+                    </div>
                     
                     <AnimatePresence>
                       {isDataSubmenuOpen && (

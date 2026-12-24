@@ -2,7 +2,7 @@ import { Eye, EyeOff, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, Ch
 import { useState } from 'react';
 import { Badge } from '@ameciclo/ui/components/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@ameciclo/ui/components/collapsible';
-import { GROUPS, type LayerGroup, type LayerGroupId, type LayerOption } from './layerCatalog';
+import { GROUPS, LIVE_GROUPS, type LayerGroup, type LayerGroupId, type LayerOption } from './layerCatalog';
 import { PatternDisplay } from './PatternDisplay';
 import { CONTAGEM_METRICS } from './CountMarkers';
 import { DataStatusFooter, type DataError } from './DataStatusFooter';
@@ -43,6 +43,12 @@ function OptionBadge({ group, option }: { group: LayerGroupId; option: LayerOpti
     );
   }
   return null;
+}
+
+// Olho dos toggles: verde = tudo ligado, vermelho = parte ligada, cinza cortado = nada ligado.
+function VisibilityEye({ state }: { state: 'all' | 'partial' | 'none' }) {
+  if (state === 'none') return <EyeOff className="size-4 text-gray-400" aria-hidden="true" />;
+  return <Eye className={`size-4 ${state === 'all' ? 'text-green-600' : 'text-red-500'}`} aria-hidden="true" />;
 }
 
 // Card de uma opção: olho, rótulo, badge e amostra do padrão (para camadas com traço no mapa).
@@ -279,6 +285,7 @@ function Group({
   const Icon = group.icon;
   const on = group.options.filter((o) => selection.isOn(group.id, o.name)).length;
   const toggle = groupToggleAction(on, group.options.length);
+  const visibilityState = on === 0 ? 'none' : on === group.options.length ? 'all' : 'partial';
   const hasError = (GROUP_ERROR_SOURCES[group.id] ?? []).some((source) => errorTypes?.has(source));
 
   return (
@@ -311,7 +318,7 @@ function Group({
             aria-label={`${toggle.label} em ${group.title}`}
             title={toggle.label}
           >
-            {toggle.allSelected ? <Eye className="size-4 text-teal-600" aria-hidden="true" /> : <EyeOff className="size-4 text-gray-400" aria-hidden="true" />}
+            <VisibilityEye state={visibilityState} />
           </button>
         )}
       </div>
@@ -428,6 +435,11 @@ export function LeftSidebar({
   const expandAll = () => setOpenGroups(new Set(GROUPS.filter((g) => !g.comingSoon).map((g) => g.id)));
   const collapseAll = () => setOpenGroups(new Set());
   const allCollapsed = openGroups.size === 0;
+  const globalVisibility = allOn
+    ? 'all'
+    : LIVE_GROUPS.some((group) => group.options.some((option) => selection.isOn(group.id, option.name)))
+      ? 'partial'
+      : 'none';
 
   const handleClass =
     'flex h-11 w-11 items-center justify-center rounded-full border-2 border-ameciclo bg-ameciclo text-white shadow-xl transition-colors hover:bg-teal-700 md:h-9 md:w-9';
@@ -450,7 +462,7 @@ export function LeftSidebar({
             aria-label={allOn ? 'Ocultar todas as camadas do mapa' : 'Exibir todas as camadas do mapa'}
             title={allOn ? 'Ocultar todas as camadas' : 'Exibir todas as camadas'}
           >
-            {allOn ? <Eye className="size-4 text-teal-600" aria-hidden="true" /> : <EyeOff className="size-4 text-gray-400" aria-hidden="true" />}
+            <VisibilityEye state={globalVisibility} />
           </button>
           <button
             type="button"
