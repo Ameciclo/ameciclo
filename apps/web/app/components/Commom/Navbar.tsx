@@ -13,14 +13,14 @@ import { DataSubmenu } from "./NavBar/DataSubmenu";
 //   { name: "Memorial", url: "/dados/memorial", comingSoon: true },
 type DataSubPage = { name: string; url: string; comingSoon?: boolean };
 const dataSubPages: DataSubPage[] = [
-  { name: "Publicações", url: "/dados/documentos" },
-  { name: "Contagens", url: "/dados/contagens" },
-  { name: "Perfil", url: "/dados/perfil" },
-  { name: "Cicloviário", url: "/dados/execucaocicloviaria" },
-  { name: "Sinistros", url: "/dados/chamados-de-sinistros" },
+  { name: "Nossas Publicações", url: "/dados/documentos" },
+  { name: "Contagens de Ciclistas", url: "/dados/contagens" },
+  { name: "Pesquisa Perfil", url: "/dados/perfil" },
+  { name: "Execução Cicloviária", url: "/dados/execucaocicloviaria" },
+  { name: "Chamados de Sinistros com Vítima", url: "/dados/chamados-de-sinistros" },
   { name: "Vias Inseguras", url: "/dados/viasinseguras" },
-  { name: "Mortes", url: "/dados/sinistros-fatais" },
-  { name: "Atlas", url: "/dados/atlas" },
+  { name: "Mortes no Trânsito", url: "/dados/sinistros-fatais" },
+  { name: "Atlas Cicloviário", url: "/dados/atlas" },
 ];
 
 export const Navbar = ({ pages }: any) => {
