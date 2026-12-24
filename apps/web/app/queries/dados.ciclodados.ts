@@ -10,6 +10,8 @@ import type {
   PlacesFeatureCollection,
   PointInfo,
   StreetHit,
+  StreetGeometry,
+  UnsafeStreet,
 } from "@ameciclo/db";
 
 // CicloDados: as camadas do mapa e o resumo de um ponto, do banco. Cada camada é independente: se uma falha, só ela some
@@ -121,6 +123,34 @@ export const prefeituraCountsQueryOptions = () =>
     },
     staleTime: Infinity,
   });
+
+// ---- Sinistros com vítima: vias inseguras (chamados do SAMU) e os seus traçados -------------------------------
+
+export type CicloDadosSinistros = {
+  from: number;
+  to: number;
+  streets: UnsafeStreet[];
+  geometries: Record<string, StreetGeometry["geometry"]>;
+};
+
+const fetchSinistros = createServerFn({ method: "GET" }).handler(async (): Promise<{ data: CicloDadosSinistros | null }> => {
+  const { getUnsafeStreets, getStreetGeometries } = await import("@ameciclo/db");
+  const data = await layer("sinistros", async (db) => {
+    const ranking = await getUnsafeStreets(db, { limit: 150 });
+    if (ranking.streets.length === 0) return null;
+    const geometries = await getStreetGeometries(db, ranking.streets.map((s) => s.key));
+    return {
+      from: ranking.from,
+      to: ranking.to,
+      streets: ranking.streets,
+      geometries: Object.fromEntries(geometries.map((g) => [g.key, g.geometry])),
+    };
+  });
+  return { data };
+});
+
+export const sinistrosQueryOptions = () =>
+  queryOptions({ queryKey: ["dados", "ciclodados", "sinistros"], queryFn: () => fetchSinistros(), staleTime: hour });
 
 // ---- Busca de rua (malha viária da Prefeitura, no banco) -------------------------------------------------------------
 

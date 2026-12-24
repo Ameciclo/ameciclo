@@ -1,10 +1,11 @@
-import { Eye, EyeOff, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
+import { Eye, EyeOff, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, AlertTriangle } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@ameciclo/ui/components/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@ameciclo/ui/components/collapsible';
 import { GROUPS, type LayerGroup, type LayerGroupId, type LayerOption } from './layerCatalog';
 import { PatternDisplay } from './PatternDisplay';
 import { CONTAGEM_METRICS } from './CountMarkers';
+import { DataStatusFooter, type DataError } from './DataStatusFooter';
 import type { LayerSelection } from './hooks/useLayerSelection';
 
 // O painel de camadas, no formato do painel antigo do CicloDados: cada grupo abre e fecha, cada opção é um
@@ -237,6 +238,16 @@ export function groupToggleAction(selectedCount: number, totalCount: number) {
   };
 }
 
+// Em qual grupo do painel cada fonte de erro aparece (para sinalizar a camada afetada).
+const GROUP_ERROR_SOURCES: Partial<Record<LayerGroupId, string[]>> = {
+  infra: ['infraestrutura'],
+  contagem: ['pontos-contagem'],
+  pdc: ['execucao-cicloviaria'],
+  estacionamento: ['bicicletarios', 'bikepe'],
+  perfil: ['perfil', 'perfil-ciclistas'],
+  sinistro: ['sinistros'],
+};
+
 function Group({
   group,
   selection,
@@ -249,6 +260,7 @@ function Group({
   onToggleContagemAno,
   contagemMetric,
   onContagemMetricChange,
+  errorTypes,
 }: {
   group: LayerGroup;
   selection: LayerSelection;
@@ -261,10 +273,12 @@ function Group({
   onToggleContagemAno?: (ano: string) => void;
   contagemMetric?: string;
   onContagemMetricChange?: (metric: string) => void;
+  errorTypes?: Set<string>;
 }) {
   const Icon = group.icon;
   const on = group.options.filter((o) => selection.isOn(group.id, o.name)).length;
   const toggle = groupToggleAction(on, group.options.length);
+  const hasError = (GROUP_ERROR_SOURCES[group.id] ?? []).some((source) => errorTypes?.has(source));
 
   return (
     <Collapsible open={open && !group.comingSoon} onOpenChange={onOpenChange} className="rounded-sm border bg-white">
@@ -276,6 +290,12 @@ function Group({
         >
           <Icon className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{group.title}</span>
+          {hasError && (
+            <AlertTriangle
+              className="size-3.5 shrink-0 text-red-500"
+              aria-label="Fonte de dados indisponível"
+            />
+          )}
           {group.comingSoon ? (
             <Badge variant="secondary">Em breve</Badge>
           ) : (
@@ -376,6 +396,8 @@ export function LeftSidebar({
   onToggleContagemAno,
   contagemMetric,
   onContagemMetricChange,
+  errors = [],
+  onReload,
 }: {
   selection: LayerSelection;
   perfilMetric?: string;
@@ -385,8 +407,12 @@ export function LeftSidebar({
   onToggleContagemAno?: (ano: string) => void;
   contagemMetric?: string;
   onContagemMetricChange?: (metric: string) => void;
+  errors?: DataError[];
+  onReload?: () => void;
 }) {
   const { sidebarOpen: isOpen, setSidebarOpen, allOn, setAll } = selection;
+  const errorTypes = new Set(errors.map((e) => e.type));
+  const hasErrors = errors.length > 0;
 
   // Seções começam colapsadas; o conjunto controla o estado de todas para o botão de expandir/recolher todas.
   const [openGroups, setOpenGroups] = useState<Set<LayerGroupId>>(new Set());
@@ -402,25 +428,19 @@ export function LeftSidebar({
   const collapseAll = () => setOpenGroups(new Set());
   const allCollapsed = openGroups.size === 0;
 
+  const handleClass =
+    'flex h-11 w-11 items-center justify-center rounded-full border-2 border-ameciclo bg-ameciclo text-white shadow-xl transition-colors hover:bg-teal-700 md:h-9 md:w-9';
+
   return (
     <aside
-      className={`flex shrink-0 flex-col overflow-hidden border-r bg-gray-50 transition-all duration-300 ${isOpen ? 'w-72' : 'w-0'}`}
+      className={`relative flex shrink-0 flex-col border-r bg-gray-50 transition-all duration-300 ${
+        isOpen ? 'w-72 overflow-visible' : 'w-0 overflow-hidden'
+      }`}
       style={{ height: '100%' }}
       aria-label="Camadas de dados"
     >
       <div className="flex shrink-0 items-center justify-between border-b border-gray-200 p-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="rounded p-1 hover:bg-gray-200"
-            aria-label="Minimizar o painel de camadas"
-            aria-expanded={isOpen}
-          >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
-          <h2 className="font-semibold text-gray-800">Camadas de dados</h2>
-        </div>
+        <h2 className="font-semibold text-gray-800">Camadas de dados</h2>
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -459,19 +479,49 @@ export function LeftSidebar({
             onToggleContagemAno={onToggleContagemAno}
             contagemMetric={contagemMetric}
             onContagemMetricChange={onContagemMetricChange}
+            errorTypes={errorTypes}
           />
         ))}
       </div>
+
+      <DataStatusFooter errors={errors} onReload={onReload} />
+
+      {/* Alça do painel: mesmo botão/lugar nos dois estados, na borda direita da sidebar. */}
+      {isOpen && (
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(false)}
+          className={`absolute right-0 top-1/2 z-60 -translate-y-1/2 translate-x-1/2 ${handleClass}`}
+          aria-label="Minimizar o painel de camadas"
+          aria-expanded={isOpen}
+          title="Minimizar painel de camadas"
+        >
+          <ChevronLeft className="size-5 md:size-4" aria-hidden="true" />
+          {hasErrors && (
+            <span
+              className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-white bg-red-600"
+              aria-hidden="true"
+            />
+          )}
+        </button>
+      )}
 
       {!isOpen && (
         <button
           type="button"
           onClick={() => setSidebarOpen(true)}
-          className="fixed left-2 top-1/2 z-60 -translate-y-1/2 rounded-full border-2 border-red-600 bg-red-500 p-3 shadow-xl transition-colors hover:bg-red-600 md:left-4 md:bg-white md:p-2 md:hover:bg-red-50"
-          aria-label="Expandir o painel de camadas"
+          className={`fixed left-2 top-1/2 z-60 -translate-y-1/2 md:left-4 ${handleClass}`}
+          aria-label={hasErrors ? 'Expandir o painel de camadas (há serviços offline)' : 'Expandir o painel de camadas'}
           aria-expanded="false"
+          title="Expandir painel de camadas"
         >
-          <ChevronRight className="size-6 text-white md:size-4 md:text-red-600" aria-hidden="true" />
+          <ChevronRight className="size-5 md:size-4" aria-hidden="true" />
+          {hasErrors && (
+            <span
+              className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-white bg-red-600"
+              aria-hidden="true"
+            />
+          )}
         </button>
       )}
     </aside>

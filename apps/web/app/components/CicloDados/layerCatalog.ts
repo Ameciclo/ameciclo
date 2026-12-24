@@ -27,10 +27,17 @@ export const estacionamentoOptions = ['Bicicletários', 'Estações de Bike PE']
 // As edições da pesquisa de perfil de ciclistas.
 export const perfilOptions = ['2024', '2021', '2018', '2015'];
 
+// Sinistros com vítima: vias com mais chamados do SAMU por sinistro (severidade por total de chamados no período).
+export const sinistroOptions: LayerOption[] = [
+  { name: 'Alta periculosidade (≥150 chamados)', color: '#DC2626', pattern: 'solid' },
+  { name: 'Média periculosidade (50–149)', color: '#F59E0B', pattern: 'solid' },
+  { name: 'Baixa periculosidade (<50)', color: '#FBBF24', pattern: 'solid' },
+];
+
 export const GROUPS: LayerGroup[] = [
   { id: 'contagem', title: 'Contagem de ciclistas', icon: Users, options: contagemOptions.map((name) => ({ name })) },
   { id: 'perfil', title: 'Perfil de ciclistas', icon: User, options: perfilOptions.map((name) => ({ name })) },
-  { id: 'sinistro', title: 'Sinistro com vítima', icon: AlertTriangle, options: [], comingSoon: true },
+  { id: 'sinistro', title: 'Sinistros com vítima', icon: AlertTriangle, options: sinistroOptions },
   { id: 'infracao', title: 'Infrações de trânsito', icon: AlertTriangle, options: [], comingSoon: true },
   { id: 'infra', title: 'Infraestrutura cicloviária', icon: Route, options: infraOptions },
   { id: 'estacionamento', title: 'Estacionamento e compartilhamento', icon: ParkingSquare, options: estacionamentoOptions.map((name) => ({ name })) },

@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useSuspenseQuery, useQuery } from "@tanstack/react-query";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useSuspenseQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { CicloDadosErrorBoundary } from '~/components/CicloDados/ErrorBoundary';
 import { ClientOnly, CicloDadosLoader } from '~/components/CicloDados/ClientOnly';
@@ -110,6 +110,15 @@ function CicloDados() {
     });
   };
 
+  // Status dos dados: o MapView reporta os erros das fontes e o rodapé da sidebar mostra/recarrega.
+  const [dataErrors, setDataErrors] = useState<{ type: string; message: string }[]>([]);
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const handleReloadData = () => {
+    queryClient.invalidateQueries({ queryKey: ['dados', 'ciclodados'] });
+    router.invalidate();
+  };
+
   return (
     <CicloDadosErrorBoundary>
       <ClientOnly fallback={<CicloDadosLoader />}>
@@ -123,6 +132,8 @@ function CicloDados() {
             onToggleContagemAno={toggleContagemAno}
             contagemMetric={contagemMetric}
             onContagemMetricChange={setContagemMetric}
+            errors={dataErrors}
+            onReload={handleReloadData}
           />
 
           <main className="flex-1 relative">
@@ -135,6 +146,8 @@ function CicloDados() {
                 selectedPerfilMetric={perfilMetric}
                 selectedContagemAnos={selectedContagemAnos}
                 selectedContagemMetric={contagemMetric}
+                selectedSinistro={selection.selected('sinistro')}
+                onErrorsChange={setDataErrors}
                 pdcOptions={pdcOptions}
                 contagemData={contagemMapData}
                 getContagemIcon={getContagemIcon}

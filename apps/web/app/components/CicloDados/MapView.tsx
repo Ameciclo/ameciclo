@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { useRouter } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { AmecicloMap } from "~/components/Commom/Maps/AmecicloMap";
 
 import { MapPin, Bike, UserCheck, Search } from 'lucide-react';
@@ -20,7 +20,8 @@ import { useCyclingMap } from './hooks/useCyclingMap';
 import { buildCyclingLayers } from './utils/cyclingLayers';
 import { usePontosContagem } from './hooks/usePontosContagem';
 import { usePerfilPoints } from './hooks/usePerfilPoints';
-import { ApiStatusIndicator } from './ApiStatusIndicator';
+import { sinistrosQueryOptions } from '~/queries/dados.ciclodados';
+import { SINISTRO_STYLE, sinistroSeverity, type SinistroSeverity } from './utils/sinistros';
 import { PointInfoPopup } from './PointInfoPopup';
 
 
@@ -39,6 +40,8 @@ interface MapViewProps {
   selectedPerfilMetric?: string;
   selectedContagemAnos?: string[];
   selectedContagemMetric?: string;
+  selectedSinistro: string[];
+  onErrorsChange?: (errors: { type: string; message: string }[]) => void;
   pdcOptions: Array<{ name: string; apiKey: string }>;
   contagemData: any;
   getContagemIcon: (count: number) => React.ReactNode;
@@ -67,6 +70,8 @@ export function MapView({
   selectedPerfilMetric,
   selectedContagemAnos,
   selectedContagemMetric,
+  selectedSinistro,
+  onErrorsChange,
   contagemData,
   pdcOptions,
   externalViewState,
@@ -209,6 +214,10 @@ export function MapView({
   const perfilCiclistas = perfilCiclistasData;
   const perfilCiclistasError = null;
   const perfilCiclistasLoading = false;
+
+  // Sinistros com vítima: vias inseguras (chamados do SAMU) do banco.
+  const { data: sinistrosResult, error: sinistrosError } = useQuery(sinistrosQueryOptions());
+  const sinistrosData = sinistrosResult?.data ?? null;
   
 
 
@@ -274,17 +283,23 @@ export function MapView({
       }
     }
 
+    // Sinistros com vítima
+    if (selectedSinistro.length > 0 && !sinistrosError && !sinistrosData) {
+      newLoadingLayers.add('sinistros');
+    }
+
     setLoadingLayers(newLoadingLayers);
   }, [
-    selectedInfra, selectedPdc, selectedEstacionamento, selectedContagem, selectedAno,
+    selectedInfra, selectedPdc, selectedEstacionamento, selectedContagem, selectedAno, selectedSinistro,
     infraCicloviaria, execucaoCicloviaria, filteredBicicletarios, filteredBikePE, pontosContagem, contagemData, perfilCiclistas,
-    infraError, execucaoError, bicicletariosError, bikePEError, pontosContagemError, perfilCiclistasError, perfilCiclistasLoading
+    infraError, execucaoError, bicicletariosError, bikePEError, pontosContagemError, perfilCiclistasError, perfilCiclistasLoading,
+    sinistrosError, sinistrosData
   ]);
   
 
   
   // Coletar erros para exibir avisos
-  const dataErrors = [];
+  const dataErrors: { type: string; message: string }[] = [];
   if (bicicletariosError) dataErrors.push({ type: 'bicicletarios', message: bicicletariosError });
   if (bikePEError) dataErrors.push({ type: 'bikepe', message: bikePEError });
   if (infraError) dataErrors.push({ type: 'infraestrutura', message: infraError });
@@ -292,6 +307,14 @@ export function MapView({
   if (execucaoError) dataErrors.push({ type: 'execucao-cicloviaria', message: execucaoError });
   if (perfilError) dataErrors.push({ type: 'perfil', message: perfilError });
   if (perfilCiclistasError) dataErrors.push({ type: 'perfil-ciclistas', message: perfilCiclistasError });
+  if (sinistrosError) dataErrors.push({ type: 'sinistros', message: sinistrosError.message });
+
+  // Reporta os erros das fontes para o rodapé de status da sidebar (só quando a lista muda).
+  const errorsSignature = dataErrors.map((e) => `${e.type}:${e.message}`).join('|');
+  useEffect(() => {
+    onErrorsChange?.(dataErrors);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errorsSignature, onErrorsChange]);
 
   const handleMapViewChange = (viewState: any) => {
     setMapViewState(viewState);
@@ -401,11 +424,6 @@ export function MapView({
     }
   };
   
-  const router = useRouter();
-  const handleReloadAllData = () => {
-    router.invalidate();
-  };
-
   // Função para lidar com clique em cluster - zoom in +2 na coordenada do cluster
   const handleClusterClick = (item: any) => {
     const newViewState = {
@@ -615,6 +633,47 @@ export function MapView({
     });
   })();
 
+  // Sinistros com vítima: traçado das vias inseguras, colorido pela severidade (chamados do SAMU).
+  const sinistroEnabled: Record<SinistroSeverity, boolean> = {
+    high: selectedSinistro.some((s) => s.startsWith('Alta')),
+    medium: selectedSinistro.some((s) => s.startsWith('Média')),
+    low: selectedSinistro.some((s) => s.startsWith('Baixa')),
+  };
+  const sinistroFeatures =
+    sinistrosData && selectedSinistro.length > 0
+      ? sinistrosData.streets.flatMap((street) => {
+          const geometry = sinistrosData.geometries[street.key];
+          if (!geometry) return [];
+          return [
+            {
+              type: 'Feature' as const,
+              geometry,
+              properties: {
+                key: street.key,
+                name: street.name,
+                calls: street.calls,
+                rank: street.rank,
+                callsPerKm: street.callsPerKm,
+                severity: sinistroSeverity(street.calls),
+              },
+            },
+          ];
+        })
+      : [];
+  const sinistroLayers = (Object.keys(SINISTRO_STYLE) as SinistroSeverity[])
+    .filter((sev) => sinistroEnabled[sev])
+    .map((sev) => ({
+      id: `vias-perigosas-${sev}`,
+      type: 'line' as const,
+      filter: ['==', ['get', 'severity'], sev] as any,
+      paint: {
+        'line-color': SINISTRO_STYLE[sev].color,
+        'line-width': SINISTRO_STYLE[sev].width,
+        'line-opacity': SINISTRO_STYLE[sev].opacity,
+      },
+      layout: { 'line-join': 'round' as const, 'line-cap': 'round' as const },
+    }));
+
   return (
     <div 
       style={{height: '100%'}}
@@ -630,7 +689,7 @@ export function MapView({
         Clique em pontos do mapa para ver informações detalhadas.
       </div>
       {/* Botão e busca de rua no canto superior esquerdo */}
-      <div className="absolute top-4 left-4 right-4 sm:right-auto z-60 flex flex-col gap-2 sm:w-56">
+      <div className="absolute top-4 left-4 right-16 z-60 flex flex-col gap-2 sm:right-auto sm:w-56">
         <div className="flex items-start gap-2 sm:contents">
           <button
             onClick={toggleSelectionMode}
@@ -791,6 +850,7 @@ export function MapView({
             const allFeatures = [
               ...(highlightedStreet?.features || []),
               ...cyclingFeatures,
+              ...sinistroFeatures,
             ];
             
             return allFeatures.length > 0 ? {
@@ -800,7 +860,7 @@ export function MapView({
           })()}
         layersConf={[
           ...buildCyclingLayers(selectedInfra, selectedPdcKeys),
-
+          ...sinistroLayers,
         ]}
         pointsData={[
           ...countMarkers,
@@ -1090,8 +1150,6 @@ export function MapView({
       
 
       
-      <ApiStatusIndicator errors={dataErrors} onReload={handleReloadAllData} />
-      
       {/* Loading discreto no canto inferior esquerdo */}
       {(() => {
         const loadingLayerNames = [];
@@ -1100,6 +1158,7 @@ export function MapView({
         if (loadingLayers.has('estacionamento')) loadingLayerNames.push('Estacionamentos');
         if (loadingLayers.has('contagem')) loadingLayerNames.push('Contagem');
         if (loadingLayers.has('perfil')) loadingLayerNames.push('Perfil de Ciclistas');
+        if (loadingLayers.has('sinistros')) loadingLayerNames.push('Sinistros com vítima');
         
         return loadingLayerNames.length > 0 ? (
           <div className="absolute bottom-4 left-4 z-60 bg-black/75 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm">
