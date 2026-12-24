@@ -105,7 +105,7 @@ function OptionItem({
 }
 
 // Métricas de coloração dos pontos de perfil no mapa ("Colorir por") e a legenda de cada uma.
-const PERFIL_METRICS: Array<{ key: string; label: string; color: string; legend: Array<{ color: string; label: string }> }> = [
+export const PERFIL_METRICS: Array<{ key: string; label: string; color: string; legend: Array<{ color: string; label: string }> }> = [
   {
     key: 'acidentes', label: 'Sinistros', color: '#F97316',
     legend: [

@@ -13,6 +13,8 @@ import {
   getContagemIcon,
 } from '~/components/CicloDados';
 import { pdcOptions } from '~/components/CicloDados/layerCatalog';
+import { PERFIL_METRICS } from '~/components/CicloDados/LeftSidebar';
+import { CONTAGEM_METRICS } from '~/components/CicloDados/CountMarkers';
 import { seo } from '~/utils/seo';
 import { ciclodadosQueryOptions, prefeituraCountsQueryOptions } from '~/queries/dados.ciclodados';
 import { RouteErrorBoundary } from '~/components/Commom/RouteBoundaries';
@@ -25,6 +27,11 @@ type CicloDadosSearch = {
   tab?: string;
   // Camadas desligadas no painel (ver useLayerSelection); guardado aqui para a URL não perdê-lo.
   off?: string;
+  // "Colorir por" do Perfil e da Contagem (só o valor quando diferente do padrão).
+  perfilMetric?: string;
+  contagemMetric?: string;
+  // Anos das contagens escolhidos, separados por vírgula (vazio = nenhum; ausente = todos).
+  contagemAnos?: string;
 };
 
 // O roteador converte valores numéricos da URL em número ("-8.11" vira -8.11). Aceitamos número ou texto numérico e guardamos
@@ -35,6 +42,28 @@ const number = (value: unknown) => {
 };
 const text = (value: unknown) => (typeof value === "string" ? value : typeof value === "number" ? String(value) : undefined);
 
+// Atualiza parâmetros da URL sem recarregar nem empilhar histórico (igual ao ?off= das camadas).
+function writeSearchParams(patch: Record<string, string | null>) {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
+  }
+  window.history.replaceState({}, "", url.toString());
+}
+
+// Anos das contagens na URL: ausente = todos; "none" = nenhum; senão "y2026,y2018" (prefixo evita o parser
+// do roteador interpretar o ano como número e regravá-lo entre aspas).
+function parseContagemAnosParam(value: string | undefined): string[] | null {
+  if (value === undefined) return null;
+  if (value === '' || value === 'none') return [];
+  return value
+    .split(',')
+    .map((part) => part.replace(/^y/, ''))
+    .filter(Boolean);
+}
+
 export const Route = createFileRoute("/dados/ciclodados/")({
   validateSearch: (search: Record<string, unknown>): CicloDadosSearch => ({
     lat: number(search.lat),
@@ -43,6 +72,9 @@ export const Route = createFileRoute("/dados/ciclodados/")({
     modal: text(search.modal),
     tab: text(search.tab),
     off: text(search.off),
+    perfilMetric: text(search.perfilMetric),
+    contagemMetric: text(search.contagemMetric),
+    contagemAnos: text(search.contagemAnos),
   }),
   loader: ({ context: { queryClient } }) =>
     queryClient.ensureQueryData(ciclodadosQueryOptions()),
@@ -61,7 +93,14 @@ function CicloDados() {
   const { data: { contagemData, perfilCiclistas } } =
     useSuspenseQuery(ciclodadosQueryOptions());
   const { data: prefeituraCounts } = useQuery(prefeituraCountsQueryOptions());
-  const { lat, lon, zoom } = Route.useSearch();
+  const {
+    lat,
+    lon,
+    zoom,
+    perfilMetric: perfilMetricParam,
+    contagemMetric: contagemMetricParam,
+    contagemAnos: contagemAnosParam,
+  } = Route.useSearch();
 
   const initialViewState = lat !== undefined && lon !== undefined && zoom !== undefined ? { latitude: lat, longitude: lon, zoom } : null;
 
@@ -80,11 +119,23 @@ function CicloDados() {
   const selection = useLayerSelection();
   const contagemMapData = generateContagemData(selection.selected('contagem'), processedContagemData);
 
-  // Métrica de coloração dos pontos de perfil no mapa ("Colorir por" na sidebar).
-  const [perfilMetric, setPerfilMetric] = useState('acidentes');
+  // Métrica de coloração dos pontos de perfil no mapa ("Colorir por" na sidebar), persistida na URL.
+  const [perfilMetric, setPerfilMetricState] = useState(() =>
+    perfilMetricParam && PERFIL_METRICS.some((m) => m.key === perfilMetricParam) ? perfilMetricParam : 'acidentes',
+  );
+  const setPerfilMetric = (metric: string) => {
+    setPerfilMetricState(metric);
+    writeSearchParams({ perfilMetric: metric === 'acidentes' ? null : metric });
+  };
 
-  // Métrica de coloração dos pontos de contagem no mapa ("Colorir por" na sidebar).
-  const [contagemMetric, setContagemMetric] = useState('total');
+  // Métrica de coloração dos pontos de contagem no mapa ("Colorir por" na sidebar), persistida na URL.
+  const [contagemMetric, setContagemMetricState] = useState(() =>
+    contagemMetricParam && CONTAGEM_METRICS.some((m) => m.key === contagemMetricParam) ? contagemMetricParam : 'total',
+  );
+  const setContagemMetric = (metric: string) => {
+    setContagemMetricState(metric);
+    writeSearchParams({ contagemMetric: metric === 'total' ? null : metric });
+  };
 
   // Anos das contagens (Ameciclo + Prefeitura) disponíveis para o filtro na sidebar (mais recente primeiro).
   const contagemAnos = useMemo(() => {
@@ -101,13 +152,18 @@ function CicloDados() {
     }
     return [...years].sort((a, b) => b.localeCompare(a));
   }, [contagemData.ameciclo, prefeituraCounts]);
-  const [anosContagemSelecionados, setAnosContagemSelecionados] = useState<string[] | null>(null);
+  const [anosContagemSelecionados, setAnosContagemSelecionados] = useState<string[] | null>(() =>
+    parseContagemAnosParam(contagemAnosParam),
+  );
   const selectedContagemAnos = anosContagemSelecionados ?? contagemAnos;
   const toggleContagemAno = (ano: string) => {
-    setAnosContagemSelecionados((prev) => {
-      const base = prev ?? contagemAnos;
-      return base.includes(ano) ? base.filter((a) => a !== ano) : [...base, ano];
-    });
+    const base = anosContagemSelecionados ?? contagemAnos;
+    const next = base.includes(ano) ? base.filter((a) => a !== ano) : [...base, ano];
+    const normalized = contagemAnos.filter((a) => next.includes(a));
+    const allSelected = normalized.length === contagemAnos.length;
+    setAnosContagemSelecionados(allSelected ? null : normalized);
+    const encoded = normalized.length === 0 ? 'none' : normalized.map((a) => `y${a}`).join(',');
+    writeSearchParams({ contagemAnos: allSelected ? null : encoded });
   };
 
   // Status dos dados: o MapView reporta os erros das fontes e o rodapé da sidebar mostra/recarrega.
