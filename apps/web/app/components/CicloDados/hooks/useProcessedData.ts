@@ -27,45 +27,53 @@ export function useProcessedData(contagemData: any, perfilCiclistas: any) {
   const processedContagemData = contagemData ? {
     type: 'FeatureCollection',
     features: [
-      ...(contagemData.ameciclo || []).map((ponto: any) => {
+      // Cada edição de cada local vira uma feature com o seu ano, para o filtro de anos do mapa.
+      ...(contagemData.ameciclo || []).flatMap((ponto: any) => {
         const lat = parseFloat(ponto.latitude);
         const lng = parseFloat(ponto.longitude);
-        const latestCount = ponto.counts?.[0];
-        const totalCyclists = latestCount?.total_cyclists || 0;
-        
-        return {
-          type: 'Feature',
-          geometry: {
-            type: 'Point',
-            coordinates: [lng, lat]
-          },
-          properties: {
-            id: `ameciclo_${ponto.id}`,
-            name: ponto.name,
-            city: ponto.city,
-            count: totalCyclists,
-            total_cyclists: totalCyclists,
-            type: 'Contagem',
-            source: 'ameciclo',
-            last_count_date: (() => {
-              const date = latestCount?.date || latestCount?.created_at || ponto.created_at;
-              return date ? new Date(date).toLocaleDateString('pt-BR', { year: 'numeric', month: '2-digit' }) : 'Sem dado';
-            })(),
-            mulheres: latestCount?.women || latestCount?.mulheres || 0,
-            carona: latestCount?.passengers || latestCount?.carona || 0,
-            servico: latestCount?.service || latestCount?.servico || 0,
-            cargueira: latestCount?.cargo || latestCount?.cargueira || 0,
-            contramao: latestCount?.wrong_way || latestCount?.contramao || 0,
-            calcada: latestCount?.sidewalk || latestCount?.calcada || 0,
-            criancas: latestCount?.children || latestCount?.criancas || 0,
-            capacete: latestCount?.helmet || latestCount?.capacete || 0
-          }
-        };
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+
+        return (ponto.counts || []).map((count: any) => {
+          const totalCyclists = count.total_cyclists || 0;
+          const date = count.date || ponto.created_at || '';
+          const year = date ? String(date).slice(0, 4) : '';
+
+          return {
+            type: 'Feature',
+            geometry: {
+              type: 'Point',
+              coordinates: [lng, lat]
+            },
+            properties: {
+              id: `ameciclo_${ponto.id}_${count.id ?? year}`,
+              location_id: ponto.id,
+              name: ponto.name,
+              city: ponto.city,
+              count: totalCyclists,
+              total_cyclists: totalCyclists,
+              type: 'Contagem',
+              source: 'ameciclo',
+              date: date ? String(date).slice(0, 10) : '',
+              year,
+              last_count_date: date ? new Date(date).toLocaleDateString('pt-BR', { year: 'numeric', month: '2-digit' }) : 'Sem dado',
+              mulheres: count.women || count.mulheres || 0,
+              carona: count.passengers || count.carona || 0,
+              servico: count.service || count.servico || 0,
+              cargueira: count.cargo || count.cargueira || 0,
+              contramao: count.wrong_way || count.contramao || 0,
+              calcada: count.sidewalk || count.calcada || 0,
+              criancas: count.children || count.criancas || 0,
+              capacete: count.helmet || count.capacete || 0
+            }
+          };
+        });
       }),
       ...(contagemData.prefeitura || []).map((ponto: any, index: number) => {
         const lat = parseFloat(ponto.coordinates?.latitude || 0);
         const lng = parseFloat(ponto.coordinates?.longitude || 0);
         const totalCyclists = ponto.total_cyclists || 0;
+        const date = ponto.date || ponto.created_at || '';
+        const year = date ? String(date).slice(0, 4) : '';
         
         return {
           type: 'Feature',
@@ -81,10 +89,9 @@ export function useProcessedData(contagemData: any, perfilCiclistas: any) {
             total_cyclists: totalCyclists,
             type: 'Contagem',
             source: 'prefeitura',
-            last_count_date: (() => {
-              const date = ponto.date || ponto.created_at;
-              return date ? new Date(date).toLocaleDateString('pt-BR', { year: 'numeric', month: '2-digit' }) : 'Sem dado';
-            })()
+            date: date ? String(date).slice(0, 10) : '',
+            year,
+            last_count_date: date ? new Date(date).toLocaleDateString('pt-BR', { year: 'numeric', month: '2-digit' }) : 'Sem dado'
           }
         };
       })

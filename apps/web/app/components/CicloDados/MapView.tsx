@@ -5,6 +5,7 @@ import { AmecicloMap } from "~/components/Commom/Maps/AmecicloMap";
 import { MapPin, Bike, UserCheck, Search } from 'lucide-react';
 import { createClusters } from './utils/clustering';
 import { pieMarker } from './utils/pieMarker';
+import { CountBubble, CountClusterBubble, CountDonut, CONTAGEM_METRICS, type CountSource } from './CountMarkers';
 import { searchStreets, type StreetMatch } from './streets.service';
 
 // Anel do marcador de perfil colorido pelo ano da edição.
@@ -36,6 +37,8 @@ interface MapViewProps {
   selectedSocio?: string;
   selectedDias?: string;
   selectedPerfilMetric?: string;
+  selectedContagemAnos?: string[];
+  selectedContagemMetric?: string;
   pdcOptions: Array<{ name: string; apiKey: string }>;
   contagemData: any;
   getContagemIcon: (count: number) => React.ReactNode;
@@ -62,6 +65,8 @@ export function MapView({
   selectedSocio,
   selectedDias,
   selectedPerfilMetric,
+  selectedContagemAnos,
+  selectedContagemMetric,
   contagemData,
   pdcOptions,
   externalViewState,
@@ -79,7 +84,6 @@ export function MapView({
   const [hoverPoint, setHoverPoint] = useState<{ lat: number; lng: number } | null>(null);
   const [showPointInfo, setShowPointInfo] = useState<{ lat: number; lng: number; initialTab?: string; extraData?: any } | null>(null);
   const [dragPanEnabled, setDragPanEnabled] = useState(true);
-  const [clusterTooltip, setClusterTooltip] = useState<{ show: boolean; count: number; x: number; y: number }>({ show: false, count: 0, x: 0, y: 0 });
 
   // Busca de rua (antes na barra superior do CicloDados; agora no canto do mapa).
   const [searchTerm, setSearchTerm] = useState('');
@@ -413,6 +417,204 @@ export function MapView({
     handleMapViewChange(newViewState);
   };
 
+  // Pontos de contagem: bolhas proporcionais ao total, por fonte, com agrupamento por local (Ameciclo + Prefeitura)
+  // e cluster por número de pontos. Da Ameciclo entra a edição mais recente de cada local dentro dos anos escolhidos.
+  const countMarkers = (() => {
+    if (!isClient || selectedContagem.length === 0) return [];
+
+    const showPrefeitura = selectedContagem.includes('Contagem da Prefeitura');
+    const showAmeciclo = selectedContagem.includes('Contagem da Ameciclo');
+
+    const byLocation = new Map<string, any>();
+    if (showAmeciclo && contagemData?.features) {
+      for (const feature of contagemData.features) {
+        const p = feature.properties ?? {};
+        const year = String(p.year ?? p.date ?? '').slice(0, 4);
+        if (selectedContagemAnos && !selectedContagemAnos.includes(year)) continue;
+        const locationKey = String(p.location_id ?? p.name ?? feature.id);
+        const prev = byLocation.get(locationKey);
+        const date = String(p.date ?? p.last_count_date ?? '');
+        if (!prev || date > String(prev.properties?.date ?? prev.properties?.last_count_date ?? '')) {
+          byLocation.set(locationKey, feature);
+        }
+      }
+    }
+    const amecicloFeatures = [...byLocation.values()].map((f) => ({
+      ...f,
+      properties: { ...f.properties, source: 'ameciclo' },
+    }));
+
+    const prefeituraFeatures = showPrefeitura && pontosContagem?.features
+      ? pontosContagem.features
+          .filter((f: any) => !selectedContagemAnos || selectedContagemAnos.includes(String(f.properties.year ?? '')))
+          .map((f: any) => ({ ...f, properties: { ...f.properties, source: 'prefeitura' } }))
+      : [];
+
+    // Ameciclo e Prefeitura no mesmo local (até 100 m) viram uma bolha mista.
+    const usedPrefeitura = new Set<number>();
+    const points: any[] = [];
+    for (const a of amecicloFeatures) {
+      const [aLng, aLat] = a.geometry.coordinates;
+      let bestIndex = -1;
+      let bestDistance = Infinity;
+      prefeituraFeatures.forEach((p: any, index: number) => {
+        if (usedPrefeitura.has(index)) return;
+        const [pLng, pLat] = p.geometry.coordinates;
+        const dLat = (aLat - pLat) * 111320;
+        const dLng = (aLng - pLng) * 111320 * Math.cos((aLat * Math.PI) / 180);
+        const distance = Math.hypot(dLat, dLng);
+        if (distance <= 100 && distance < bestDistance) {
+          bestDistance = distance;
+          bestIndex = index;
+        }
+      });
+      if (bestIndex >= 0) {
+        usedPrefeitura.add(bestIndex);
+        const p = prefeituraFeatures[bestIndex];
+        points.push({
+          ...a,
+          properties: {
+            ...a.properties,
+            mixed: true,
+            amecicloTotal: a.properties.total_cyclists ?? a.properties.count ?? 0,
+            amecicloYear: a.properties.year ?? '',
+            prefeituraTotal: p.properties.total_cyclists ?? p.properties.count ?? 0,
+            prefeituraYear: p.properties.year ?? '',
+            prefeituraProps: p.properties,
+            total_cyclists: Math.max(a.properties.total_cyclists ?? 0, p.properties.total_cyclists ?? 0),
+          },
+        });
+      } else {
+        points.push(a);
+      }
+    }
+    prefeituraFeatures.forEach((p: any, index: number) => {
+      if (!usedPrefeitura.has(index)) points.push(p);
+    });
+
+    return createClusters(points, mapViewState.zoom, mapViewState).map((item: any) => {
+      const base = {
+        key: `contagem-${item.id}`,
+        latitude: item.geometry.coordinates[1],
+        longitude: item.geometry.coordinates[0],
+        type: 'Contagem',
+        isCluster: item.isCluster,
+        onClick: () => {
+          if (item.isCluster) {
+            handleClusterClick(item);
+          } else {
+            setShowPointInfo({ lat: item.geometry.coordinates[1], lng: item.geometry.coordinates[0], initialTab: 'counts' });
+            setSelectedCircles([{ lat: item.geometry.coordinates[1], lng: item.geometry.coordinates[0], radius: 50, id: `contagem-circle-${Date.now()}` }]);
+          }
+        },
+      };
+
+      if (item.isCluster) {
+        const clusterSources = new Set(
+          item.properties.items.map((f: any) =>
+            f.properties?.mixed ? 'mixed' : f.properties?.source === 'prefeitura' ? 'prefeitura' : 'ameciclo',
+          ),
+        );
+        const clusterSource: CountSource =
+          clusterSources.has('mixed') || clusterSources.size > 1
+            ? 'mixed'
+            : clusterSources.has('prefeitura')
+              ? 'prefeitura'
+              : 'ameciclo';
+        return {
+          ...base,
+          popup: {
+            name: `${item.properties.count} pontos de contagem`,
+            city: 'Recife',
+            latitude: item.geometry.coordinates[1],
+            longitude: item.geometry.coordinates[0],
+          },
+          customIcon: (
+            <div style={{ transform: 'translateY(50%)' }}>
+              <CountClusterBubble count={item.properties.count} source={clusterSource} />
+            </div>
+          ),
+        };
+      }
+
+      const p = item.properties.items?.[0]?.properties ?? {};
+      const source: CountSource = p.mixed ? 'mixed' : p.source === 'prefeitura' ? 'prefeitura' : 'ameciclo';
+      const total = p.total_cyclists ?? p.count ?? 0;
+      const fmt = (v: number) => v.toLocaleString('pt-BR');
+
+      const metricConfig = CONTAGEM_METRICS.find((m) => m.key === (selectedContagemMetric || 'total')) ?? CONTAGEM_METRICS[0];
+      const metric = metricConfig.key;
+      let percentage: number | null = null;
+      if (metric !== 'total') {
+        if (source === 'prefeitura') {
+          const raw = metricConfig.prefeituraProp ? p[metricConfig.prefeituraProp] : undefined;
+          percentage = typeof raw === 'number' ? raw : null;
+        } else {
+          const value = metricConfig.amecicloProp ? p[metricConfig.amecicloProp] : undefined;
+          const baseTotal = source === 'mixed' ? (p.amecicloTotal ?? 0) : total;
+          if (typeof value === 'number' && baseTotal > 0) {
+            percentage = (value / baseTotal) * 100;
+          } else if (p.mixed && metricConfig.prefeituraProp) {
+            const raw = p.prefeituraProps?.[metricConfig.prefeituraProp];
+            percentage = typeof raw === 'number' ? raw : null;
+          }
+        }
+      }
+
+      const metricLine =
+        metric !== 'total' ? (
+          <>
+            <br />
+            <span className="text-gray-300">
+              {metricConfig.label}: {percentage === null ? 'sem dado' : `${(Math.round(percentage * 10) / 10).toFixed(1).replace('.', ',')}%`}
+            </span>
+          </>
+        ) : null;
+
+      const tooltip = p.mixed ? (
+        <>
+          <strong className="block text-xs">{p.name}</strong>
+          Ameciclo: {fmt(p.amecicloTotal ?? 0)} · {p.amecicloYear || '—'}
+          <br />
+          Prefeitura: {fmt(p.prefeituraTotal ?? 0)} · {p.prefeituraYear || '—'}
+          {metricLine}
+        </>
+      ) : (
+        <>
+          <strong className="block text-xs">{p.name}</strong>
+          {fmt(total)} ciclistas · {p.year || '—'}
+          <br />
+          <span className="text-gray-300">{source === 'prefeitura' ? 'Prefeitura' : 'Ameciclo'}</span>
+          {metricLine}
+        </>
+      );
+
+      return {
+        ...base,
+        popup: {
+          name: p.name,
+          total,
+          date: p.date,
+          city: p.city,
+          created_at: p.date,
+          latitude: item.geometry.coordinates[1],
+          longitude: item.geometry.coordinates[0],
+        },
+        cargo_percent: p.cargo_percent,
+        wrong_way_percent: p.wrong_way_percent,
+        customIcon: (
+          <div style={{ transform: 'translateY(50%)' }}>
+            {metric === 'total' ? (
+              <CountBubble total={total} source={source} tooltip={tooltip} />
+            ) : (
+              <CountDonut percentage={percentage} color={metricConfig.color} source={source} tooltip={tooltip} />
+            )}
+          </div>
+        ),
+      };
+    });
+  })();
+
   return (
     <div 
       style={{height: '100%'}}
@@ -601,202 +803,7 @@ export function MapView({
 
         ]}
         pointsData={[
-          // Pontos de contagem da prefeitura via hook direto (renderizar primeiro, ficar embaixo)
-          ...(isClient && selectedContagem.includes('Contagem da Prefeitura') && pontosContagem?.features && Array.isArray(pontosContagem.features) ? 
-            createClusters(
-              pontosContagem.features, 
-              mapViewState.zoom, 
-              mapViewState
-            )
-              .map((item: any) => {
-                const totalContagens = item.isCluster ? 
-                  item.properties.items.reduce((sum: number, f: any) => sum + (f.properties.total_cyclists || f.properties.count || 0), 0) :
-                  (item.properties.items?.[0]?.properties?.total_cyclists || item.properties.items?.[0]?.properties?.count || 0);
-                
-                const scaleSize = mapViewState.zoom < 12 ? 0.7 : mapViewState.zoom < 14 ? 0.85 : 1;
-                
-                return {
-                  key: `prefeitura-contagem-${item.id}`,
-                  latitude: item.geometry.coordinates[1],
-                  longitude: item.geometry.coordinates[0],
-                  type: 'Contagem',
-                  isCluster: item.isCluster,
-                  popup: {
-                    name: item.isCluster ? `${item.properties.count} Pontos Prefeitura` : 
-                          (item.properties.items?.[0]?.properties?.name || 'Ponto Prefeitura'),
-                    total: totalContagens,
-                    date: item.properties.items?.[0]?.properties?.last_count_date,
-                    city: item.properties.items?.[0]?.properties?.city,
-                    created_at: item.properties.items?.[0]?.properties?.last_count_date,
-                    latitude: item.geometry.coordinates[1],
-                    longitude: item.geometry.coordinates[0]
-                  },
-                  cargo_percent: item.properties.items?.[0]?.properties?.cargo_percent,
-                  wrong_way_percent: item.properties.items?.[0]?.properties?.wrong_way_percent,
-                  customIcon: (
-                    <div className="relative" style={{ transform: `scale(${scaleSize})` }}>
-                      <div className="bg-white text-black px-2 py-1 rounded-lg shadow-lg border-2 border-black flex items-center gap-1 min-w-[50px] justify-center">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                          <path d="M3 3v18h18"/>
-                          <path d="M18 17V9"/>
-                          <path d="M13 17V5"/>
-                          <path d="M8 17v-3"/>
-                        </svg>
-                        <div className="flex flex-col items-center">
-                          <span className="text-xs font-bold">{totalContagens}</span>
-                          <span className="text-[8px] text-gray-500">
-                            {item.properties.items?.[0]?.properties?.last_count_date?.split('/')[1] || new Date().getFullYear()}
-                          </span>
-                        </div>
-                        {item.isCluster && item.properties.count > 1 && (
-                          <span 
-                            className="text-[8px] bg-white text-black border border-black rounded-full px-1 ml-1 cursor-help relative"
-                            onMouseEnter={(e) => {
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              setClusterTooltip({
-                                show: true,
-                                count: item.properties.count,
-                                x: rect.left + rect.width / 2,
-                                y: rect.top - 5
-                              });
-                            }}
-                            onMouseLeave={() => setClusterTooltip({ show: false, count: 0, x: 0, y: 0 })}
-                          >
-                            {item.properties.count}
-                          </span>
-                        )}
-                      </div>
-                      <div className="absolute top-full left-1/2 transform -translate-x-1/2">
-                        <div className="w-0 h-0 border-l-[6px] border-r-[6px] border-t-[6px] border-l-transparent border-r-transparent border-t-white"></div>
-                        <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-px">
-                          <div className="w-0 h-0 border-l-[5px] border-r-[5px] border-t-[5px] border-l-transparent border-r-transparent border-t-black"></div>
-                        </div>
-                      </div>
-                    </div>
-                  ),
-                  onClick: () => {
-                    if (item.isCluster) {
-                      handleClusterClick(item);
-                    } else {
-                      // Para pontos da prefeitura, incluir dados extras
-                      const extraData = {
-                        prefeituraData: [{
-                          name: item.properties.items?.[0]?.properties?.name,
-                          total_cyclists: item.properties.items?.[0]?.properties?.total_cyclists,
-                          date: item.properties.items?.[0]?.properties?.date,
-                          city: item.properties.items?.[0]?.properties?.city,
-                          cargo_percent: item.properties.items?.[0]?.properties?.cargo_percent,
-                          wrong_way_percent: item.properties.items?.[0]?.properties?.wrong_way_percent,
-                          latitude: item.geometry.coordinates[1],
-                          longitude: item.geometry.coordinates[0],
-                          source: 'prefeitura',
-                          distance_meters: 0
-                        }]
-                      };
-                      
-                      setShowPointInfo({ 
-                        lat: item.geometry.coordinates[1], 
-                        lng: item.geometry.coordinates[0], 
-                        initialTab: 'counts',
-                        extraData
-                      });
-                      
-                      // Add circle to show coverage area
-                      setSelectedCircles([{ lat: item.geometry.coordinates[1], lng: item.geometry.coordinates[0], radius: 50, id: `prefeitura-circle-${Date.now()}` }]);
-                    }
-                  }
-                };
-              }) : []),
-
-          // Pontos de contagem via props (dados processados no loader) - renderizar por último, ficar em cima
-          ...(isClient && selectedContagem.length > 0 && contagemData?.features && Array.isArray(contagemData.features) ? 
-            createClusters(
-              contagemData.features, 
-              mapViewState.zoom, 
-              mapViewState
-            )
-              .map((item: any) => {
-                const totalContagens = item.isCluster ? 
-                  item.properties.items.reduce((sum: number, f: any) => sum + (f.properties.total_cyclists || f.properties.count || 0), 0) :
-                  (item.properties.items?.[0]?.properties?.total_cyclists || item.properties.items?.[0]?.properties?.count || 0);
-                
-                const scaleSize = mapViewState.zoom < 12 ? 0.7 : mapViewState.zoom < 14 ? 0.85 : 1;
-                
-                return {
-                  key: `contagem-${item.id}`,
-                  latitude: item.geometry.coordinates[1],
-                  longitude: item.geometry.coordinates[0],
-                  type: 'Contagem',
-                  isCluster: item.isCluster,
-                  popup: {
-                    name: item.isCluster ? `${item.properties.count} Pontos de Contagem` : 
-                          (item.properties.items?.[0]?.properties?.name || 'Ponto de Contagem'),
-                    total: totalContagens,
-                    date: item.properties.items?.[0]?.properties?.last_count_date,
-                    city: item.properties.items?.[0]?.properties?.city,
-                    created_at: item.properties.items?.[0]?.properties?.last_count_date,
-                    latitude: item.geometry.coordinates[1],
-                    longitude: item.geometry.coordinates[0]
-                  },
-                  customIcon: (
-                    <div className="relative" style={{ transform: `scale(${scaleSize})` }}>
-                      <div className="bg-green-500 text-white px-2 py-1 rounded-lg shadow-lg border-2 border-green-700 flex items-center gap-1 min-w-[50px] justify-center">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                          <path d="M3 3v18h18"/>
-                          <path d="M18 17V9"/>
-                          <path d="M13 17V5"/>
-                          <path d="M8 17v-3"/>
-                        </svg>
-                        <div className="flex flex-col items-center">
-                          <span className="text-xs font-bold">{totalContagens}</span>
-                          <span className="text-[8px] text-white">
-                            {item.properties.items?.[0]?.properties?.last_count_date?.split('/')[1] || new Date().getFullYear()}
-                          </span>
-                        </div>
-                        {item.isCluster && item.properties.count > 1 && (
-                          <span 
-                            className="text-[8px] bg-green-500 text-white border border-green-700 rounded-full px-1 ml-1 cursor-help relative"
-                            onMouseEnter={(e) => {
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              setClusterTooltip({
-                                show: true,
-                                count: item.properties.count,
-                                x: rect.left + rect.width / 2,
-                                y: rect.top - 5
-                              });
-                            }}
-                            onMouseLeave={() => setClusterTooltip({ show: false, count: 0, x: 0, y: 0 })}
-                          >
-                            {item.properties.count}
-                          </span>
-                        )}
-                      </div>
-                      <div className="absolute top-full left-1/2 transform -translate-x-1/2">
-                        <div className="w-0 h-0 border-l-[6px] border-r-[6px] border-t-[6px] border-l-transparent border-r-transparent border-t-green-500"></div>
-                        <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-px">
-                          <div className="w-0 h-0 border-l-[5px] border-r-[5px] border-t-[5px] border-l-transparent border-r-transparent border-t-green-700"></div>
-                        </div>
-                      </div>
-                    </div>
-                  ),
-                  onClick: () => {
-                    if (item.isCluster) {
-                      handleClusterClick(item);
-                    } else {
-                      setShowPointInfo({ 
-                        lat: item.geometry.coordinates[1], 
-                        lng: item.geometry.coordinates[0], 
-                        initialTab: 'counts' 
-                      });
-                      
-                      // Add circle to show coverage area
-                      setSelectedCircles([{ lat: item.geometry.coordinates[1], lng: item.geometry.coordinates[0], radius: 50, id: `contagem-circle-${Date.now()}` }]);
-                    }
-                  }
-                };
-              }) : []),
-
-
+          ...countMarkers,
 
           ...(isClient && selectedEstacionamento.includes('Bicicletários') && filteredBicicletarios?.features && Array.isArray(filteredBicicletarios.features) ? 
             createClusters(
@@ -1101,23 +1108,6 @@ export function MapView({
           </div>
         ) : null;
       })()}
-      
-      {/* Cluster Tooltip */}
-      {clusterTooltip.show && (
-        <div 
-          className="fixed z-100 bg-black text-white text-xs px-2 py-1 rounded-sm shadow-lg pointer-events-none"
-          style={{
-            left: clusterTooltip.x,
-            top: clusterTooltip.y,
-            transform: 'translate(-50%, -100%)'
-          }}
-        >
-          {clusterTooltip.count} pontos de contagem agrupados
-          <div className="absolute top-full left-1/2 transform -translate-x-1/2">
-            <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-l-transparent border-r-transparent border-t-black"></div>
-          </div>
-        </div>
-      )}
       
       {/* Point Info Popup */}
       {showPointInfo && (

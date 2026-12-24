@@ -21,6 +21,9 @@ export function usePontosContagem(bounds?: ViewportBounds | null) {
             features: counts.map((ponto, index) => {
               const [lat, lng] = ponto.location.coordinates;
               const total = ponto.summary?.total ?? 0;
+              const date = ponto.date ?? '';
+              const parsedDate = date ? new Date(date) : null;
+              const year = parsedDate && !Number.isNaN(parsedDate.getTime()) ? String(parsedDate.getFullYear()) : '';
               return {
                 type: 'Feature' as const,
                 geometry: { type: 'Point' as const, coordinates: [lng, lat] },
@@ -30,8 +33,9 @@ export function usePontosContagem(bounds?: ViewportBounds | null) {
                   city: 'Recife',
                   count: total,
                   total_cyclists: total,
-                  date: ponto.date,
-                  last_count_date: ponto.date ? new Date(ponto.date).toLocaleDateString('pt-BR', { year: 'numeric', month: '2-digit' }) : 'Sem dado',
+                  date,
+                  year,
+                  last_count_date: date ? new Date(date).toLocaleDateString('pt-BR', { year: 'numeric', month: '2-digit' }) : 'Sem dado',
                   cargo_percent: ponto.summary?.cargo_percent ? Math.round(ponto.summary.cargo_percent * 100) : 0,
                   wrong_way_percent: ponto.summary?.wrong_way_percent ? Math.round(ponto.summary.wrong_way_percent * 100) : 0,
                   latitude: lat,

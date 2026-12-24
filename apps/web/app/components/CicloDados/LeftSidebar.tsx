@@ -1,9 +1,10 @@
-import { Eye, EyeOff, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, BarChart3 } from 'lucide-react';
+import { Eye, EyeOff, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@ameciclo/ui/components/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@ameciclo/ui/components/collapsible';
 import { GROUPS, type LayerGroup, type LayerGroupId, type LayerOption } from './layerCatalog';
 import { PatternDisplay } from './PatternDisplay';
+import { CONTAGEM_METRICS } from './CountMarkers';
 import type { LayerSelection } from './hooks/useLayerSelection';
 
 // O painel de camadas, no formato do painel antigo do CicloDados: cada grupo abre e fecha, cada opção é um
@@ -15,15 +16,12 @@ function OptionBadge({ group, option }: { group: LayerGroupId; option: LayerOpti
   if (group === 'contagem') {
     const prefeitura = option.name === 'Contagem da Prefeitura';
     return (
-      <div
-        className={`flex items-center gap-1 rounded-sm border-2 px-1 py-0.5 text-[8px] ${
-          prefeitura ? 'border-black bg-white text-black' : 'border-green-700 bg-green-500 text-white'
+      <span
+        className={`size-3 shrink-0 rounded-full ${
+          prefeitura ? 'border-2 border-gray-900 bg-white' : 'border-2 border-green-700 bg-green-500'
         }`}
         aria-hidden="true"
-      >
-        <BarChart3 className="size-2" strokeWidth={2} />
-        <span className="font-bold">0</span>
-      </div>
+      />
     );
   }
   if (group === 'estacionamento') {
@@ -58,12 +56,25 @@ function OptionItem({
   onToggle: () => void;
 }) {
   const hasPattern = !!option.pattern;
+  const isContagem = group === 'contagem';
+  const isPrefeituraCount = isContagem && option.name === 'Contagem da Prefeitura';
+  const selectedCardClass = isContagem
+    ? isPrefeituraCount
+      ? 'border border-gray-400 bg-white shadow-xs'
+      : 'border border-green-600 bg-green-50 shadow-xs'
+    : 'border border-teal-200 bg-teal-50 shadow-xs';
+  const selectedEyeClass = isContagem ? (isPrefeituraCount ? 'text-gray-900' : 'text-green-700') : 'text-teal-600';
+  const selectedLabelClass = isContagem
+    ? isPrefeituraCount
+      ? 'font-medium text-gray-900'
+      : 'font-medium text-green-800'
+    : 'font-medium text-teal-700';
   return (
     <button
       type="button"
       onClick={onToggle}
       className={`w-full cursor-pointer rounded-sm p-2 text-left transition-all duration-200 ${
-        isOn ? 'border border-teal-200 bg-teal-50 shadow-xs' : 'border border-transparent hover:bg-gray-50'
+        isOn ? selectedCardClass : 'border border-transparent hover:bg-gray-50'
       } ${hasPattern ? 'block' : 'flex items-center gap-2'}`}
       title={isOn ? `Ocultar ${option.name.toLowerCase()}` : `Exibir ${option.name.toLowerCase()}`}
       aria-pressed={isOn}
@@ -73,18 +84,18 @@ function OptionItem({
         <>
           <div className="mb-1 flex items-center gap-2">
             <span className="shrink-0">
-              {isOn ? <Eye className="size-4 text-teal-600" aria-hidden="true" /> : <EyeOff className="size-4 text-gray-400" aria-hidden="true" />}
+              {isOn ? <Eye className={`size-4 ${selectedEyeClass}`} aria-hidden="true" /> : <EyeOff className="size-4 text-gray-400" aria-hidden="true" />}
             </span>
-            <span className={`text-sm transition-colors ${isOn ? 'font-medium text-teal-700' : 'text-gray-700'}`}>{option.name}</span>
+            <span className={`text-sm transition-colors ${isOn ? selectedLabelClass : 'text-gray-700'}`}>{option.name}</span>
           </div>
           <PatternDisplay pattern={option.pattern || 'solid'} color={option.color || '#000'} name={option.name} isPdc={group === 'pdc'} />
         </>
       ) : (
         <>
           <span className="shrink-0">
-            {isOn ? <Eye className="size-4 text-teal-600" aria-hidden="true" /> : <EyeOff className="size-4 text-gray-400" aria-hidden="true" />}
+            {isOn ? <Eye className={`size-4 ${selectedEyeClass}`} aria-hidden="true" /> : <EyeOff className="size-4 text-gray-400" aria-hidden="true" />}
           </span>
-          <span className={`text-sm transition-colors ${isOn ? 'font-medium text-teal-700' : 'text-gray-700'}`}>{option.name}</span>
+          <span className={`text-sm transition-colors ${isOn ? selectedLabelClass : 'text-gray-700'}`}>{option.name}</span>
           <OptionBadge group={group} option={option} />
         </>
       )}
@@ -187,6 +198,36 @@ function PerfilMetricSelector({ metric, onChange }: { metric?: string; onChange?
   );
 }
 
+function ContagemMetricSelector({ metric, onChange }: { metric?: string; onChange?: (metric: string) => void }) {
+  const current = CONTAGEM_METRICS.find((m) => m.key === metric) ?? CONTAGEM_METRICS[0];
+  return (
+    <div className="mt-2 border-t pt-2">
+      <p className="mb-1.5 text-[11px] text-gray-400">Colorir por:</p>
+      <div className="space-y-0.5">
+        {CONTAGEM_METRICS.map((m) => (
+          <button
+            key={m.key}
+            type="button"
+            onClick={() => onChange?.(m.key)}
+            className={`flex w-full cursor-pointer items-center gap-2 rounded-sm p-1.5 text-left transition-colors ${
+              m.key === current.key ? 'border border-green-600 bg-green-50' : 'border border-transparent hover:bg-gray-50'
+            }`}
+            aria-pressed={m.key === current.key}
+          >
+            {m.key === current.key ? (
+              <Eye className="size-4 shrink-0 text-green-700" aria-hidden="true" />
+            ) : (
+              <EyeOff className="size-4 shrink-0 text-gray-400" aria-hidden="true" />
+            )}
+            <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: m.color }} aria-hidden="true" />
+            <span className={`text-sm ${m.key === current.key ? 'font-medium text-green-800' : 'text-gray-700'}`}>{m.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function groupToggleAction(selectedCount: number, totalCount: number) {
   const allSelected = selectedCount === totalCount;
   return {
@@ -203,6 +244,11 @@ function Group({
   onOpenChange,
   perfilMetric,
   onPerfilMetricChange,
+  contagemAnos,
+  selectedContagemAnos,
+  onToggleContagemAno,
+  contagemMetric,
+  onContagemMetricChange,
 }: {
   group: LayerGroup;
   selection: LayerSelection;
@@ -210,6 +256,11 @@ function Group({
   onOpenChange: (open: boolean) => void;
   perfilMetric?: string;
   onPerfilMetricChange?: (metric: string) => void;
+  contagemAnos?: string[];
+  selectedContagemAnos?: string[];
+  onToggleContagemAno?: (ano: string) => void;
+  contagemMetric?: string;
+  onContagemMetricChange?: (metric: string) => void;
 }) {
   const Icon = group.icon;
   const on = group.options.filter((o) => selection.isOn(group.id, o.name)).length;
@@ -280,13 +331,61 @@ function Group({
             ))
           )}
           {group.id === 'perfil' && <PerfilMetricSelector metric={perfilMetric} onChange={onPerfilMetricChange} />}
+          {group.id === 'contagem' && contagemAnos && contagemAnos.length > 0 && (
+            <div className="mt-2 border-t pt-2">
+              <p className="mb-1.5 text-[11px] text-gray-400">Anos das contagens:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {contagemAnos.map((ano) => {
+                  const isOn = (selectedContagemAnos ?? contagemAnos).includes(ano);
+                  return (
+                    <button
+                      key={ano}
+                      type="button"
+                      onClick={() => onToggleContagemAno?.(ano)}
+                      className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        isOn
+                          ? 'border-green-700 bg-green-500 text-white shadow-xs'
+                          : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'
+                      }`}
+                      title={isOn ? `Ocultar contagens de ${ano}` : `Exibir contagens de ${ano}`}
+                      aria-pressed={isOn}
+                      aria-label={`${isOn ? 'Ocultar' : 'Exibir'} contagens de ${ano}`}
+                    >
+                      {ano}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {group.id === 'contagem' && (
+            <ContagemMetricSelector metric={contagemMetric} onChange={onContagemMetricChange} />
+          )}
         </div>
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-export function LeftSidebar({ selection, perfilMetric, onPerfilMetricChange }: { selection: LayerSelection; perfilMetric?: string; onPerfilMetricChange?: (metric: string) => void }) {
+export function LeftSidebar({
+  selection,
+  perfilMetric,
+  onPerfilMetricChange,
+  contagemAnos,
+  selectedContagemAnos,
+  onToggleContagemAno,
+  contagemMetric,
+  onContagemMetricChange,
+}: {
+  selection: LayerSelection;
+  perfilMetric?: string;
+  onPerfilMetricChange?: (metric: string) => void;
+  contagemAnos?: string[];
+  selectedContagemAnos?: string[];
+  onToggleContagemAno?: (ano: string) => void;
+  contagemMetric?: string;
+  onContagemMetricChange?: (metric: string) => void;
+}) {
   const { sidebarOpen: isOpen, setSidebarOpen, allOn, setAll } = selection;
 
   // Seções começam colapsadas; o conjunto controla o estado de todas para o botão de expandir/recolher todas.
@@ -355,6 +454,11 @@ export function LeftSidebar({ selection, perfilMetric, onPerfilMetricChange }: {
             onOpenChange={(open) => toggleGroup(group.id, open)}
             perfilMetric={perfilMetric}
             onPerfilMetricChange={onPerfilMetricChange}
+            contagemAnos={contagemAnos}
+            selectedContagemAnos={selectedContagemAnos}
+            onToggleContagemAno={onToggleContagemAno}
+            contagemMetric={contagemMetric}
+            onContagemMetricChange={onContagemMetricChange}
           />
         ))}
       </div>

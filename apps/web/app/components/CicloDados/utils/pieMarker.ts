@@ -80,23 +80,24 @@ export function pieMarker(
     </svg>`;
 }
 
-export function singleDonut(value: number, color: string, radius = 12, size = 32) {
+export function singleDonut(value: number, color: string, radius = 12, size = 32, strokeWidth?: number, fontSize?: number) {
   const pct = Math.max(0, Math.min(100, value));
+  const label = pct.toFixed(1).replace('.', ',');
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - pct / 100);
   const cx = size / 2;
   const cy = size / 2;
-  const sw = Math.max(3, Math.round(size * 0.07));
-  const fs = Math.round(size * 0.16);
+  const sw = strokeWidth ?? Math.max(3, Math.round(size * 0.07));
+  const fs = fontSize ?? Math.round(size * 0.16);
   const bgR = Math.round(radius * 0.4);
 
   return `
-    <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${pct}%">
+    <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${label}%">
       <circle cx="${cx}" cy="${cy}" r="${radius}" fill="white" stroke="#d1d5db" stroke-width="${sw}" />
       <circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"
         stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" transform="rotate(-90 ${cx} ${cy})" />
       <circle cx="${cx}" cy="${cy}" r="${bgR}" fill="white" />
       <text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central"
-        font-size="${fs}" font-family="sans-serif" font-weight="bold" fill="#374151">${pct}%</text>
+        font-size="${fs}" font-family="sans-serif" font-weight="bold" fill="#374151">${label}%</text>
     </svg>`;
 }

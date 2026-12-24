@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useSuspenseQuery, useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { CicloDadosErrorBoundary } from '~/components/CicloDados/ErrorBoundary';
 import { ClientOnly, CicloDadosLoader } from '~/components/CicloDados/ClientOnly';
 import { useCicloDadosMap } from '~/components/CicloDados/hooks/useCicloDadosMap';
@@ -14,7 +14,7 @@ import {
 } from '~/components/CicloDados';
 import { pdcOptions } from '~/components/CicloDados/layerCatalog';
 import { seo } from '~/utils/seo';
-import { ciclodadosQueryOptions } from '~/queries/dados.ciclodados';
+import { ciclodadosQueryOptions, prefeituraCountsQueryOptions } from '~/queries/dados.ciclodados';
 import { RouteErrorBoundary } from '~/components/Commom/RouteBoundaries';
 
 type CicloDadosSearch = {
@@ -60,6 +60,7 @@ export const Route = createFileRoute("/dados/ciclodados/")({
 function CicloDados() {
   const { data: { contagemData, perfilCiclistas } } =
     useSuspenseQuery(ciclodadosQueryOptions());
+  const { data: prefeituraCounts } = useQuery(prefeituraCountsQueryOptions());
   const { lat, lon, zoom } = Route.useSearch();
 
   const initialViewState = lat !== undefined && lon !== undefined && zoom !== undefined ? { latitude: lat, longitude: lon, zoom } : null;
@@ -82,11 +83,47 @@ function CicloDados() {
   // Métrica de coloração dos pontos de perfil no mapa ("Colorir por" na sidebar).
   const [perfilMetric, setPerfilMetric] = useState('acidentes');
 
+  // Métrica de coloração dos pontos de contagem no mapa ("Colorir por" na sidebar).
+  const [contagemMetric, setContagemMetric] = useState('total');
+
+  // Anos das contagens (Ameciclo + Prefeitura) disponíveis para o filtro na sidebar (mais recente primeiro).
+  const contagemAnos = useMemo(() => {
+    const years = new Set<string>();
+    for (const local of contagemData.ameciclo ?? []) {
+      for (const count of local.counts ?? []) {
+        const year = String(count.date ?? '').slice(0, 4);
+        if (/^\d{4}$/.test(year)) years.add(year);
+      }
+    }
+    for (const ponto of prefeituraCounts ?? []) {
+      const date = ponto.date ? new Date(ponto.date) : null;
+      if (date && !Number.isNaN(date.getTime())) years.add(String(date.getFullYear()));
+    }
+    return [...years].sort((a, b) => b.localeCompare(a));
+  }, [contagemData.ameciclo, prefeituraCounts]);
+  const [anosContagemSelecionados, setAnosContagemSelecionados] = useState<string[] | null>(null);
+  const selectedContagemAnos = anosContagemSelecionados ?? contagemAnos;
+  const toggleContagemAno = (ano: string) => {
+    setAnosContagemSelecionados((prev) => {
+      const base = prev ?? contagemAnos;
+      return base.includes(ano) ? base.filter((a) => a !== ano) : [...base, ano];
+    });
+  };
+
   return (
     <CicloDadosErrorBoundary>
       <ClientOnly fallback={<CicloDadosLoader />}>
         <div className="flex w-full overflow-hidden" style={{height: 'calc(100vh - 56px)', maxHeight: 'calc(100vh - 56px)', maxWidth: '100vw'}}>
-          <LeftSidebar selection={selection} perfilMetric={perfilMetric} onPerfilMetricChange={setPerfilMetric} />
+          <LeftSidebar
+            selection={selection}
+            perfilMetric={perfilMetric}
+            onPerfilMetricChange={setPerfilMetric}
+            contagemAnos={contagemAnos}
+            selectedContagemAnos={selectedContagemAnos}
+            onToggleContagemAno={toggleContagemAno}
+            contagemMetric={contagemMetric}
+            onContagemMetricChange={setContagemMetric}
+          />
 
           <main className="flex-1 relative">
               <MapView
@@ -96,6 +133,8 @@ function CicloDados() {
                 selectedEstacionamento={selection.selected('estacionamento')}
                 selectedAno={selection.selected('perfil')}
                 selectedPerfilMetric={perfilMetric}
+                selectedContagemAnos={selectedContagemAnos}
+                selectedContagemMetric={contagemMetric}
                 pdcOptions={pdcOptions}
                 contagemData={contagemMapData}
                 getContagemIcon={getContagemIcon}
