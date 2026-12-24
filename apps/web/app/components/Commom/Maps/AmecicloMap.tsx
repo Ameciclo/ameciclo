@@ -365,6 +365,9 @@ export const AmecicloMap = ({
     initialViewState,
     onViewStateChange,
     onPointClick,
+    featureLayers,
+    onFeatureHover,
+    onFeatureClick,
 }: {
     layerData?:
     | GeoJSON.Feature<GeoJSON.Geometry>
@@ -391,6 +394,9 @@ export const AmecicloMap = ({
     initialViewState?: { latitude: number; longitude: number; zoom: number };
     onViewStateChange?: (viewState: any) => void;
     onPointClick?: (point: any) => void;
+    featureLayers?: string[];
+    onFeatureHover?: (feature: { properties: Record<string, any>; lngLat: { lng: number; lat: number }; point: { x: number; y: number } } | null) => void;
+    onFeatureClick?: (feature: { properties: Record<string, any>; lngLat: { lng: number; lat: number }; point: { x: number; y: number } }) => void;
 }) => {
     const [isClient, setIsClient] = useState(false);
     const [isMapReady, setIsMapReady] = useState(false);
@@ -519,6 +525,30 @@ export const AmecicloMap = ({
         }));
     };
 
+    const [isHoveringFeature, setIsHoveringFeature] = useState(false);
+
+    // Consulta a feição interativa mais próxima do ponteiro (com tolerância de toque nas linhas).
+    const queryInteractiveFeature = (e: any) => {
+        if (!featureLayers?.length || !e?.target?.queryRenderedFeatures || !e.point) return null;
+        try {
+            const tolerance = 10;
+            const box: [[number, number], [number, number]] = [
+                [e.point.x - tolerance, e.point.y - tolerance],
+                [e.point.x + tolerance, e.point.y + tolerance],
+            ];
+            const features = e.target.queryRenderedFeatures(box, { layers: featureLayers });
+            return features?.[0] ?? null;
+        } catch {
+            return null;
+        }
+    };
+
+    const featurePayload = (feature: any, e: any) => ({
+        properties: feature.properties ?? {},
+        lngLat: { lng: e.lngLat.lng, lat: e.lngLat.lat },
+        point: { x: e.point.x, y: e.point.y },
+    });
+
     return (
         <section className={width === "100%" ? "w-full" : "container mx-auto"} style={{height: height === "100%" ? "100%" : "auto"}}>
 
@@ -537,13 +567,33 @@ export const AmecicloMap = ({
                             }
                         }}
                         mapStyle={MAPSTYLE}
-                        cursor={isSelectionMode || !settings.dragPan ? "pointer" : "grab"}
+                        cursor={isSelectionMode || !settings.dragPan || isHoveringFeature ? "pointer" : "grab"}
                         onClick={(e) => {
                             setSelectedMarker(null);
+                            if (!isSelectionMode && featureLayers?.length) {
+                                const feature = queryInteractiveFeature(e);
+                                if (feature) {
+                                    onFeatureClick?.(featurePayload(feature, e));
+                                    return;
+                                }
+                            }
+                            onFeatureHover?.(null);
                             if (onMapClick) onMapClick(e);
                         }}
                         onMouseDown={onMapClick}
-                        onMouseMove={onMouseMove}
+                        onMouseMove={(e) => {
+                            if (featureLayers?.length) {
+                                const feature = queryInteractiveFeature(e);
+                                setIsHoveringFeature(Boolean(feature));
+                                onFeatureHover?.(feature ? featurePayload(feature, e) : null);
+                            }
+                            if (onMouseMove) onMouseMove(e);
+                        }}
+                        onMouseLeave={() => {
+                            if (!featureLayers?.length) return;
+                            setIsHoveringFeature(false);
+                            onFeatureHover?.(null);
+                        }}
                     >
 
                         <MapCommands viewport={viewport} setViewport={setViewport} settings={settings} setsettings={setsettings} isFullscreen={isFullscreen} setIsFullscreen={setIsFullscreen} isSelectionMode={isSelectionMode} toggleSelectionMode={toggleSelectionMode} toggleDragPan={toggleDragPan} dragPanEnabled={dragPanEnabled} radius={radius} setRadius={setRadius} onViewStateChange={onViewStateChange} />

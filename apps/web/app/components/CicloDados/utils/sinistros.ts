@@ -14,3 +14,9 @@ export const SINISTRO_STYLE: Record<SinistroSeverity, { color: string; width: nu
   medium: { color: '#F59E0B', width: 5, opacity: 0.8 },
   low: { color: '#FBBF24', width: 4, opacity: 0.7 },
 };
+
+export const SINISTRO_LABEL: Record<SinistroSeverity, string> = {
+  high: 'Alta periculosidade',
+  medium: 'Média periculosidade',
+  low: 'Baixa periculosidade',
+};

@@ -18,6 +18,8 @@ interface PointInfoPopupProps {
   onClose: () => void;
   // Aceita também os ids antigos das abas (a URL e o mapa ainda os usam).
   initialTab?: string;
+  // Rua específica (name_key) quando o modal é aberto a partir de uma linha/via do mapa.
+  initialStreetKey?: string;
 }
 
 // Cada aba tem a cor do assunto (a mesma do cartão do Resumo que leva até ela).
@@ -339,9 +341,9 @@ function Perfil({ info }: { info: PointInfo }) {
 
 // ---- O popup -------------------------------------------------------------------------------------------------------
 
-export function PointInfoPopup({ lat, lng, onClose, initialTab = 'resumo' }: PointInfoPopupProps) {
+export function PointInfoPopup({ lat, lng, onClose, initialTab = 'resumo', initialStreetKey }: PointInfoPopupProps) {
   const [shared, setShared] = useState(false);
-  const [streetKey, setStreetKey] = useState<string | undefined>(undefined);
+  const [streetKey, setStreetKey] = useState<string | undefined>(initialStreetKey);
   const { data, isLoading } = useQuery({ ...pointInfoQueryOptions(lat, lng, 200, streetKey), placeholderData: (previous) => previous });
   const info = data?.info ?? null;
 

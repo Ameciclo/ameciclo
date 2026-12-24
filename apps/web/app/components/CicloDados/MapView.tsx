@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AmecicloMap } from "~/components/Commom/Maps/AmecicloMap";
 
-import { MapPin, Bike, UserCheck, Search } from 'lucide-react';
+import { MapPin, Bike, UserCheck, Search, X } from 'lucide-react';
 import { createClusters } from './utils/clustering';
 import { pieMarker } from './utils/pieMarker';
 import { CountBubble, CountClusterBubble, CountDonut, CONTAGEM_METRICS, type CountSource } from './CountMarkers';
@@ -21,7 +21,8 @@ import { buildCyclingLayers } from './utils/cyclingLayers';
 import { usePontosContagem } from './hooks/usePontosContagem';
 import { usePerfilPoints } from './hooks/usePerfilPoints';
 import { sinistrosQueryOptions } from '~/queries/dados.ciclodados';
-import { SINISTRO_STYLE, sinistroSeverity, type SinistroSeverity } from './utils/sinistros';
+import { SINISTRO_LABEL, SINISTRO_STYLE, sinistroSeverity, type SinistroSeverity } from './utils/sinistros';
+import { slugify } from '~/utils/slugify';
 import { PointInfoPopup } from './PointInfoPopup';
 
 
@@ -58,6 +59,59 @@ interface MapViewProps {
 // O MapLibre entrega {lng, lat}; wrappers antigos entregavam [lng, lat].
 const lngLatOf = (p: { lng: number; lat: number } | [number, number]): [number, number] => (Array.isArray(p) ? [p[0], p[1]] : [p.lng, p.lat]);
 
+// Card de uma via na camada de Sinistros com vítima (hover e detalhe ao clicar/tocar).
+function SinistroInfoCard({
+  properties,
+  from,
+  to,
+}: {
+  properties: Record<string, any>;
+  from?: number;
+  to?: number;
+}) {
+  const calls = Number(properties.calls ?? 0);
+  const severity: SinistroSeverity =
+    properties.severity === 'high' || properties.severity === 'medium' || properties.severity === 'low'
+      ? properties.severity
+      : sinistroSeverity(calls);
+  const style = SINISTRO_STYLE[severity];
+  const callsPerKm = typeof properties.callsPerKm === 'number' ? properties.callsPerKm : null;
+  const rank = typeof properties.rank === 'number' ? properties.rank : null;
+
+  return (
+    <div>
+      <div className="flex items-start gap-2">
+        <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: style.color }} aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-gray-900">{properties.name ?? 'Via'}</p>
+          <p className="text-[11px] text-gray-500">{SINISTRO_LABEL[severity]}</p>
+        </div>
+      </div>
+      <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
+        <div className="rounded-lg bg-gray-50 p-2">
+          <p className="text-[10px] uppercase tracking-wide text-gray-500">Chamados</p>
+          <p className="font-semibold tabular-nums text-gray-900">{calls.toLocaleString('pt-BR')}</p>
+        </div>
+        <div className="rounded-lg bg-gray-50 p-2">
+          <p className="text-[10px] uppercase tracking-wide text-gray-500">Ranking</p>
+          <p className="font-semibold tabular-nums text-gray-900">{rank !== null ? `${rank}º` : '—'}</p>
+        </div>
+        {callsPerKm !== null && (
+          <div className="col-span-2 rounded-lg bg-gray-50 p-2">
+            <p className="text-[10px] uppercase tracking-wide text-gray-500">Chamados por km</p>
+            <p className="font-semibold tabular-nums text-gray-900">
+              {callsPerKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/km
+            </p>
+          </div>
+        )}
+      </div>
+      {from !== undefined && to !== undefined && (
+        <p className="mt-2 text-[11px] text-gray-400">Chamados do SAMU · {from}–{to}</p>
+      )}
+    </div>
+  );
+}
+
 export function MapView({
   selectedInfra,
   selectedPdc,
@@ -87,7 +141,9 @@ export function MapView({
   const [selectedPoints, setSelectedPoints] = useState<Array<{ lat: number; lng: number; id: string }>>([]);
   const [selectedCircles, setSelectedCircles] = useState<Array<{ lat: number; lng: number; radius: number; id: string }>>([]);
   const [hoverPoint, setHoverPoint] = useState<{ lat: number; lng: number } | null>(null);
-  const [showPointInfo, setShowPointInfo] = useState<{ lat: number; lng: number; initialTab?: string; extraData?: any } | null>(null);
+  const [showPointInfo, setShowPointInfo] = useState<{ lat: number; lng: number; initialTab?: string; extraData?: any; streetKey?: string } | null>(null);
+  const [sinistroHover, setSinistroHover] = useState<{ properties: Record<string, any>; point: { x: number; y: number } } | null>(null);
+  const [sinistroSelected, setSinistroSelected] = useState<{ properties: Record<string, any> } | null>(null);
   const [dragPanEnabled, setDragPanEnabled] = useState(true);
 
   // Busca de rua (antes na barra superior do CicloDados; agora no canto do mapa).
@@ -159,6 +215,11 @@ export function MapView({
       onPopupOpened?.();
     }
   }, [autoOpenPopup, showPointInfo, onPopupOpened]);
+
+  // O hover não fica visível atrás do modal; o card de detalhe volta quando o modal fecha.
+  useEffect(() => {
+    if (showPointInfo) setSinistroHover(null);
+  }, [showPointInfo]);
 
   const lastLoggedCircle = useRef<string | null>(null);
   const lastClickTime = useRef<number>(0);
@@ -370,6 +431,9 @@ export function MapView({
       }
     }
     
+    setSinistroSelected(null);
+    setSinistroHover(null);
+
     if (!isSelectionMode) return;
     
     const [lng, lat] = lngLatOf(event.lngLat);
@@ -673,6 +737,12 @@ export function MapView({
       },
       layout: { 'line-join': 'round' as const, 'line-cap': 'round' as const },
     }));
+
+  const sinistroSelectionKey = selectedSinistro.join('|');
+  useEffect(() => {
+    setSinistroSelected(null);
+    setSinistroHover(null);
+  }, [sinistroSelectionKey, sinistrosData]);
 
   return (
     <div 
@@ -1143,6 +1213,19 @@ export function MapView({
         onMouseMove={handleMapMouseMove}
         initialViewState={mapViewState}
         onViewStateChange={handleMapViewChange}
+        featureLayers={sinistroLayers.length > 0 ? sinistroLayers.map((layer) => layer.id) : undefined}
+        onFeatureHover={(feature) => setSinistroHover(feature ? { properties: feature.properties, point: feature.point } : null)}
+        onFeatureClick={(feature) => {
+          setSinistroSelected({ properties: feature.properties });
+          setSinistroHover(null);
+          const streetKey = typeof feature.properties.key === 'string' && feature.properties.key ? feature.properties.key : undefined;
+          setShowPointInfo({
+            lat: feature.lngLat.lat,
+            lng: feature.lngLat.lng,
+            initialTab: 'seguranca',
+            streetKey,
+          });
+        }}
         />
         
 
@@ -1168,12 +1251,57 @@ export function MapView({
         ) : null;
       })()}
       
+      {/* Hover numa via de Sinistros: card rápido perto do cursor */}
+      {sinistroHover && !sinistroSelected && !showPointInfo && (
+        <div
+          className="pointer-events-none absolute z-70 w-56"
+          style={{
+            left: sinistroHover.point.x,
+            top: sinistroHover.point.y,
+            transform: 'translate(-50%, calc(-100% - 12px))',
+          }}
+        >
+          <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-2xl">
+            <SinistroInfoCard properties={sinistroHover.properties} from={sinistrosData?.from} to={sinistrosData?.to} />
+          </div>
+        </div>
+      )}
+
+      {/* Clique/toque numa via de Sinistros: card de detalhe com link para Vias Inseguras */}
+      {sinistroSelected && !showPointInfo && (
+        <div className="absolute bottom-4 left-4 right-4 z-50 flex justify-center sm:left-1/2 sm:right-auto sm:-translate-x-1/2">
+          <div className="relative w-full max-w-sm rounded-xl border border-gray-200 bg-white p-4 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => {
+                setSinistroSelected(null);
+                setSinistroHover(null);
+              }}
+              className="absolute right-2 top-2 rounded-sm p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
+              aria-label="Fechar detalhes da via"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+            <SinistroInfoCard properties={sinistroSelected.properties} from={sinistrosData?.from} to={sinistrosData?.to} />
+            {typeof sinistroSelected.properties.name === 'string' && sinistroSelected.properties.name && (
+              <a
+                href={`/dados/viasinseguras/${slugify(sinistroSelected.properties.name)}`}
+                className="mt-3 inline-block text-xs font-medium text-ameciclo underline underline-offset-2"
+              >
+                Ver via em Vias Inseguras
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Point Info Popup */}
       {showPointInfo && (
         <PointInfoPopup
           lat={showPointInfo.lat}
           lng={showPointInfo.lng}
           initialTab={showPointInfo.initialTab}
+          initialStreetKey={showPointInfo.streetKey}
           onClose={() => {
             setShowPointInfo(null);
             // Keep the point and circle visible when closing popup from URL
