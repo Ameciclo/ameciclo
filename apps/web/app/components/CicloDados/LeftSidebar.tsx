@@ -467,11 +467,11 @@ export function LeftSidebar({
         <button
           type="button"
           onClick={() => setSidebarOpen(true)}
-          className="fixed left-2 top-1/2 z-60 -translate-y-1/2 rounded-full border-2 border-blue-500 bg-blue-500 p-3 shadow-xl hover:bg-blue-600 md:left-4 md:bg-white md:p-2 md:hover:bg-gray-100"
+          className="fixed left-2 top-1/2 z-60 -translate-y-1/2 rounded-full border-2 border-red-600 bg-red-500 p-3 shadow-xl transition-colors hover:bg-red-600 md:left-4 md:bg-white md:p-2 md:hover:bg-red-50"
           aria-label="Expandir o painel de camadas"
           aria-expanded="false"
         >
-          <ChevronRight className="size-6 text-white md:size-4 md:text-gray-700" aria-hidden="true" />
+          <ChevronRight className="size-6 text-white md:size-4 md:text-red-600" aria-hidden="true" />
         </button>
       )}
     </aside>
