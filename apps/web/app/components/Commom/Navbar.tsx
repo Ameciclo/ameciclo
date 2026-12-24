@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AmecicloLogo } from "./NavBar/AmecicloLogo";
+import { NavbarLogo } from "./NavBar/NavbarLogo";
 import { DataSubmenu } from "./NavBar/DataSubmenu";
 
 // Itens "em breve" ficam comentados: incluir no array somente quando a página entrar.
@@ -114,7 +115,7 @@ export const Navbar = ({ pages }: any) => {
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ type: "tween", duration: 0.3, ease: "easeInOut" }}
-              className="lg:hidden fixed top-0 right-0 h-full w-80 max-w-[85vw] bg-ameciclo shadow-2xl z-[100] overflow-y-auto"
+              className="lg:hidden fixed inset-0 h-full w-full max-w-none bg-ameciclo shadow-2xl z-[100] overflow-y-auto"
             >
               <SmallMenu pages={pages} closeMenu={() => setIsMenuOpen(false)} />
             </motion.div>
@@ -196,8 +197,8 @@ function SmallMenu({ pages, closeMenu }: any) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-start justify-between p-4 border-b border-white/20">
-        <AmecicloLogo isScrolled={false} />
+      <div className="flex items-center justify-between border-b border-white/20 p-4">
+        <NavbarLogo className="h-10 w-auto" />
         <button
           onClick={closeMenu}
           className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors"

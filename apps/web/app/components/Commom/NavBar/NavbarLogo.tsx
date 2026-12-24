@@ -1,7 +1,7 @@
-export function NavbarLogo() {
+export function NavbarLogo({ className = "w-44 h-14 lg:w-36 lg:h-8" }: { className?: string }) {
   return (
     <svg 
-      className="px-0 relative w-44 h-14 lg:w-36 lg:h-8 text-ameciclo" 
+      className={`px-0 relative text-ameciclo ${className}`} 
       fill="currentColor" 
       viewBox="0 0 100.00014 29.999868"
     >

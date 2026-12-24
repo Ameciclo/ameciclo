@@ -17,6 +17,7 @@ export function AmecicloLogo({ isScrolled }: { isScrolled: boolean }) {
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.2 }}
+          className="-ml-3 sm:ml-0"
         >
           <NavbarLogo />
         </motion.div>
