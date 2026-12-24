@@ -22,7 +22,7 @@ const STATIC_ROUTES: Array<{
   { path: "/biciclopedia", changefreq: "weekly", priority: 0.7 },
   { path: "/contato", changefreq: "monthly", priority: 0.6 },
   { path: "/dados", changefreq: "weekly", priority: 0.8 },
-  { path: "/dados/ciclodados", changefreq: "weekly", priority: 0.7 },
+  { path: "/dados/atlas", changefreq: "weekly", priority: 0.7 },
   { path: "/dados/contagens", changefreq: "weekly", priority: 0.7 },
   { path: "/dados/documentos", changefreq: "monthly", priority: 0.6 },
   { path: "/dados/dom", changefreq: "weekly", priority: 0.7 },

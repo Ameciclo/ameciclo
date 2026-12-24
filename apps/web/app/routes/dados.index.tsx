@@ -123,7 +123,7 @@ const FEATURED_PAGES = [
   {
     title: "Atlas Cicloviário",
     src: "/icons/dados/atlas-cicloviario.svg",
-    url: "/dados/ciclodados",
+    url: "/dados/atlas",
     description:
       "Mapas, dados e indicadores geográficos para conhecer e compreender a mobilidade por bicicleta e a infraestrutura cicloviária.",
     target: "",

@@ -20,7 +20,7 @@ const dataSubPages: DataSubPage[] = [
   { name: "Sinistros", url: "/dados/chamados-de-sinistros" },
   { name: "Vias Inseguras", url: "/dados/viasinseguras" },
   { name: "Mortes", url: "/dados/sinistros-fatais" },
-  { name: "Atlas", url: "/dados/ciclodados" },
+  { name: "Atlas", url: "/dados/atlas" },
 ];
 
 export const Navbar = ({ pages }: any) => {
@@ -72,7 +72,7 @@ export const Navbar = ({ pages }: any) => {
         <div className="w-full flex items-center justify-between px-4 lg:px-32 xl:px-32 py-0 m-0">
           {!isMenuOpen && (
             <Link to="/" aria-label="Ir para o site da Ameciclo" className="relative z-85 pointer-events-auto" preload="intent">
-              <AmecicloLogo isScrolled={isHeaderScrolled || isSubmenuVisible || location.pathname === '/dados/ciclodados'} />
+              <AmecicloLogo isScrolled={isHeaderScrolled || isSubmenuVisible || location.pathname === '/dados/atlas'} />
             </Link>
           )}
           {isMenuOpen && <div className="lg:hidden" />}

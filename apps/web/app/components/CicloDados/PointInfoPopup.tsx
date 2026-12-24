@@ -389,7 +389,7 @@ export function PointInfoPopup({ lat, lng, onClose, initialTab = 'resumo', initi
   };
 
   const share = async () => {
-    const link = `${window.location.origin}/dados/ciclodados?lat=${lat}&lon=${lng}&zoom=16`;
+    const link = `${window.location.origin}/dados/atlas?lat=${lat}&lon=${lng}&zoom=16`;
     try {
       if (navigator.share) await navigator.share({ title: 'Ponto no CicloDados - Ameciclo', url: link });
       else await navigator.clipboard.writeText(link);

@@ -26,7 +26,7 @@ const dataSubPages: DataSubPage[] = [
   { name: "Sinistros", url: "/dados/chamados-de-sinistros", icon: "/icons/dados/navbar/chamados-de-sinistros.svg" },
   { name: "Vias Inseguras", url: "/dados/viasinseguras", icon: "/icons/dados/navbar/vias-inseguras.svg" },
   { name: "Mortes", url: "/dados/sinistros-fatais", icon: "/icons/dados/navbar/sinistros-fatais.svg" },
-  { name: "Atlas", url: "/dados/ciclodados", icon: "/icons/dados/navbar/atlas-cicloviario.svg" },
+  { name: "Atlas", url: "/dados/atlas", icon: "/icons/dados/navbar/atlas-cicloviario.svg" },
 ];
 
 export function DataSubmenu() {
