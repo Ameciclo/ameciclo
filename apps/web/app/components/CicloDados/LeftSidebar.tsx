@@ -6,6 +6,7 @@ import { GROUPS, type LayerGroup, type LayerGroupId, type LayerOption } from './
 import { PatternDisplay } from './PatternDisplay';
 import { CONTAGEM_METRICS } from './CountMarkers';
 import { DataStatusFooter, type DataError } from './DataStatusFooter';
+import { PRESETS, PERSONALIZADO_LABEL, presetDescription, type SelectablePresetId } from './presets';
 import type { LayerSelection } from './hooks/useLayerSelection';
 
 // O painel de camadas, no formato do painel antigo do CicloDados: cada grupo abre e fecha, cada opção é um
@@ -462,6 +463,29 @@ export function LeftSidebar({
             {allCollapsed ? <ChevronsUpDown className="size-4" aria-hidden="true" /> : <ChevronsDownUp className="size-4" aria-hidden="true" />}
           </button>
         </div>
+      </div>
+
+      <div className="shrink-0 border-b border-gray-200 px-3 py-2">
+        <label htmlFor="visao-inicial" className="mb-1 block text-[11px] font-medium text-gray-500">
+          Visão inicial
+        </label>
+        <select
+          id="visao-inicial"
+          value={selection.preset}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value !== 'personalizado') selection.applyPreset(value as SelectablePresetId);
+          }}
+          className="w-full rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-ameciclo"
+        >
+          {PRESETS.map((preset) => (
+            <option key={preset.id} value={preset.id}>
+              {preset.label}
+            </option>
+          ))}
+          {selection.preset === 'personalizado' && <option value="personalizado">{PERSONALIZADO_LABEL}</option>}
+        </select>
+        <p className="mt-1 text-[11px] text-gray-400">{presetDescription(selection.preset)}</p>
       </div>
 
       <div className="flex-1 space-y-2 overflow-y-auto p-3">

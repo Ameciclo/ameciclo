@@ -14,6 +14,8 @@ function renderSidebar(selected: string[]) {
     toggle: () => undefined,
     setAll: () => undefined,
     allOn: false,
+    preset: "infraestrutura",
+    applyPreset: () => undefined,
   };
   return renderToStaticMarkup(<LeftSidebar selection={selection} />);
 }

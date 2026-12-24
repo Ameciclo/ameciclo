@@ -1,23 +1,35 @@
 import { useRef, useState } from 'react';
 import { LIVE_GROUPS, type LayerGroupId } from '../layerCatalog';
+import {
+  DEFAULT_PRESET_OFF,
+  offForPreset,
+  presetForOff,
+  sameOff,
+  type PresetId,
+  type SelectablePresetId,
+} from '../presets';
 
-// O que está ligado no painel de camadas. Tudo começa ligado; o que o usuário desliga vai para a URL (`?off=`, ids
-// "grupo:opção" separados por "~"), então o link compartilhado mostra o mesmo mapa. O estado nasce da URL e é escrito de
-// volta no próprio clique: nada de efeito depois da renderização, nem armazenamento no navegador.
+// O que está ligado no painel de camadas. O padrão é o preset "Infraestrutura"; o que o usuário desliga vai para a URL
+// (`?off=`, ids "grupo:opção" separados por "~"), então o link compartilhado mostra o mesmo mapa. Sem `?off=`, vale o
+// preset padrão; `?off=none` é "todas ligadas"; o estado nasce da URL e é escrito de volta no próprio clique.
 
 const SEPARATOR = '~';
+const ALL_ON_TOKEN = 'none';
 const id = (group: LayerGroupId, option: string) => `${group}:${option}`;
 
 function readOff(): Set<string> {
-  if (typeof window === 'undefined') return new Set();
-  const raw = new URLSearchParams(window.location.search).get('off') ?? '';
+  if (typeof window === 'undefined') return new Set(DEFAULT_PRESET_OFF);
+  const raw = new URLSearchParams(window.location.search).get('off');
+  if (raw === null) return new Set(DEFAULT_PRESET_OFF);
+  if (raw === '' || raw === ALL_ON_TOKEN) return new Set();
   return new Set(raw.split(SEPARATOR).filter(Boolean));
 }
 
 function writeOff(off: Set<string>) {
   const url = new URL(window.location.href);
-  if (off.size > 0) url.searchParams.set('off', [...off].join(SEPARATOR));
-  else url.searchParams.delete('off');
+  if (sameOff(off, DEFAULT_PRESET_OFF)) url.searchParams.delete('off');
+  else if (off.size === 0) url.searchParams.set('off', ALL_ON_TOKEN);
+  else url.searchParams.set('off', [...off].join(SEPARATOR));
   window.history.replaceState({}, '', url.toString());
 }
 
@@ -58,5 +70,10 @@ export function useLayerSelection() {
 
   const allOn = LIVE_GROUPS.every((g) => g.options.every((o) => !off.has(id(g.id, o.name))));
 
-  return { sidebarOpen, setSidebarOpen, selected, isOn, toggle, setAll, allOn };
+  const preset: PresetId = presetForOff(off);
+  const applyPreset = (presetId: SelectablePresetId) => {
+    update(new Set(offForPreset(presetId)));
+  };
+
+  return { sidebarOpen, setSidebarOpen, selected, isOn, toggle, setAll, allOn, preset, applyPreset };
 }
