@@ -35,7 +35,7 @@ const highlightText = (text: string, searchTerm: string): React.ReactNode => {
 
 export const DocumentsList = ({ documents, docTypes, searchTerm }: DocumentsListProps) => {
   return (
-    <div className="mt-5 mx-3 px-10 shadow-sm border grid grid-cols-1 min-[450px]:grid-cols-2 md:grid-cols-3  auto-cols-max lg:grid-cols-4 gap-10">
+    <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
       {documents.map((document) => {
         const indicator = docTypes.find((d) => document.type === d.value);
         return (
@@ -95,17 +95,14 @@ const DocumentCard = ({ document, indicator, searchTerm }: DocumentCardProps) =>
     document.cover?.alternativeText || document.title || "Capa do documento";
 
   return (
-    <div
-      className="bg-white relative rounded-lg border"
-      style={{ minHeight: "450px", maxWidth: "220" }}
-    >
+    <div className="relative flex h-full flex-col overflow-hidden rounded-lg border bg-white">
       {indicator && indicator.label !== "" ? (
-        <div className=" absolute top-0 left-0 z-10">
+        <div className="absolute top-0 left-0 z-10">
           <DocumentTypeIndicator {...indicator} />
         </div>
       ) : null}
       {coverUrl ? (
-        <div>
+        <div className="shrink-0">
           <ImageWithLink
             url={document.url ?? "#"}
             alt={coverAlt}
@@ -114,7 +111,7 @@ const DocumentCard = ({ document, indicator, searchTerm }: DocumentCardProps) =>
           />
         </div>
       ) : (
-        <div style={{ minHeight: "270px" }} />
+        <div className="aspect-[3/4] shrink-0 bg-gray-100" />
       )}
       <DocumentDescription document={document} searchTerm={searchTerm} />
     </div>
@@ -147,16 +144,16 @@ interface DocumentDescriptionProps {
 const DocumentDescription = ({ document, searchTerm }: DocumentDescriptionProps) => {
   const releaseYear = document.release_date?.slice(0, 4) ?? "";
   return (
-    <div className="px-4 py-5 lg:p-6">
-      <dl className="pb-6">
+    <div className="flex-1 px-4 py-4 sm:py-5 lg:p-6">
+      <dl className="pb-2 sm:pb-4">
         <Link to={document.url ?? "#"}>
-          <dt className="mt-1 text-2xl font-semibold leading-9 text-gray-900 cursor-pointer">
+          <dt className="mt-1 break-words text-lg font-semibold leading-snug text-gray-900 cursor-pointer sm:text-2xl sm:leading-9">
             {highlightText(document.title ?? "", searchTerm)}
             {releaseYear ? ` (${releaseYear})` : ""}
           </dt>
         </Link>
         <dt
-          className="text-sm text-gray-600"
+          className="mt-1 text-sm text-gray-600"
           style={{
             maxHeight: "100px",
             overflow: "hidden",
