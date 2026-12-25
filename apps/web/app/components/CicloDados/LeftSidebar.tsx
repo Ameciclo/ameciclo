@@ -1,12 +1,13 @@
 import { Eye, EyeOff, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, AlertTriangle } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Badge } from '@ameciclo/ui/components/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@ameciclo/ui/components/collapsible';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ameciclo/ui/components/select';
 import { GROUPS, LIVE_GROUPS, type LayerGroup, type LayerGroupId, type LayerOption } from './layerCatalog';
 import { PatternDisplay } from './PatternDisplay';
 import { CONTAGEM_METRICS } from './CountMarkers';
 import { DataStatusFooter, type DataError } from './DataStatusFooter';
-import { PRESETS, PERSONALIZADO_LABEL, presetDescription, type SelectablePresetId } from './presets';
+import { PRESETS, PERSONALIZADO_LABEL, PERSONALIZADO_ICON, presetDescription, type SelectablePresetId } from './presets';
 import type { LayerSelection } from './hooks/useLayerSelection';
 
 // O painel de camadas, no formato do painel antigo do CicloDados: cada grupo abre e fecha, cada opção é um
@@ -111,6 +112,25 @@ function OptionItem({
   );
 }
 
+// Submenu recolhível para as opções de exibição mais extensas (Colorir por), fechado por padrão.
+function AdvancedOptions({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-2 border-t pt-2">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex w-full cursor-pointer items-center justify-between rounded-sm p-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500 transition-colors hover:bg-gray-50"
+      >
+        Avançado
+        <ChevronDown className={`size-3.5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && <div className="pt-1">{children}</div>}
+    </div>
+  );
+}
+
 // Métricas de coloração dos pontos de perfil no mapa ("Colorir por") e a legenda de cada uma.
 export const PERFIL_METRICS: Array<{ key: string; label: string; color: string; legend: Array<{ color: string; label: string }> }> = [
   {
@@ -171,7 +191,7 @@ export const PERFIL_METRICS: Array<{ key: string; label: string; color: string; 
 function PerfilMetricSelector({ metric, onChange }: { metric?: string; onChange?: (metric: string) => void }) {
   const current = PERFIL_METRICS.find((m) => m.key === metric) ?? PERFIL_METRICS[0];
   return (
-    <div className="mt-2 border-t pt-2">
+    <div>
       <p className="mb-1.5 text-[11px] text-gray-400">Colorir por:</p>
       <div className="space-y-1">
         {PERFIL_METRICS.map((m) => (
@@ -209,7 +229,7 @@ function PerfilMetricSelector({ metric, onChange }: { metric?: string; onChange?
 function ContagemMetricSelector({ metric, onChange }: { metric?: string; onChange?: (metric: string) => void }) {
   const current = CONTAGEM_METRICS.find((m) => m.key === metric) ?? CONTAGEM_METRICS[0];
   return (
-    <div className="mt-2 border-t pt-2">
+    <div>
       <p className="mb-1.5 text-[11px] text-gray-400">Colorir por:</p>
       <div className="space-y-0.5">
         {CONTAGEM_METRICS.map((m) => (
@@ -358,7 +378,11 @@ function Group({
               />
             ))
           )}
-          {group.id === 'perfil' && <PerfilMetricSelector metric={perfilMetric} onChange={onPerfilMetricChange} />}
+          {group.id === 'perfil' && (
+            <AdvancedOptions>
+              <PerfilMetricSelector metric={perfilMetric} onChange={onPerfilMetricChange} />
+            </AdvancedOptions>
+          )}
           {group.id === 'contagem' && contagemAnos && contagemAnos.length > 0 && (
             <div className="mt-2 border-t pt-2">
               <p className="mb-1.5 text-[11px] text-gray-400">Anos das contagens:</p>
@@ -387,7 +411,9 @@ function Group({
             </div>
           )}
           {group.id === 'contagem' && (
-            <ContagemMetricSelector metric={contagemMetric} onChange={onContagemMetricChange} />
+            <AdvancedOptions>
+              <ContagemMetricSelector metric={contagemMetric} onChange={onContagemMetricChange} />
+            </AdvancedOptions>
           )}
         </div>
       </CollapsibleContent>
@@ -477,27 +503,45 @@ export function LeftSidebar({
         </div>
       </div>
 
-      <div className="shrink-0 border-b border-gray-200 px-3 py-2">
-        <label htmlFor="visao-inicial" className="mb-1 block text-[11px] font-medium text-gray-500">
+      <div className="shrink-0 border-b border-gray-200 px-3 py-2.5">
+        <label htmlFor="visao-inicial" className="mb-1.5 block text-sm font-medium text-gray-800">
           Visão inicial
         </label>
-        <select
-          id="visao-inicial"
+        <Select
           value={selection.preset}
-          onChange={(event) => {
-            const value = event.target.value;
+          onValueChange={(value) => {
             if (value !== 'personalizado') selection.applyPreset(value as SelectablePresetId);
           }}
-          className="w-full rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-ameciclo"
         >
-          {PRESETS.map((preset) => (
-            <option key={preset.id} value={preset.id}>
-              {preset.label}
-            </option>
-          ))}
-          {selection.preset === 'personalizado' && <option value="personalizado">{PERSONALIZADO_LABEL}</option>}
-        </select>
-        <p className="mt-1 text-[11px] text-gray-400">{presetDescription(selection.preset)}</p>
+          <SelectTrigger
+            id="visao-inicial"
+            className="h-auto w-full rounded-sm border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-800 shadow-none focus-visible:ring-2 focus-visible:ring-ameciclo"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="z-[90]">
+            {PRESETS.map((preset) => {
+              const Icon = preset.icon;
+              return (
+                <SelectItem key={preset.id} value={preset.id}>
+                  <span className="flex items-center gap-2">
+                    <Icon className="size-4 shrink-0 text-ameciclo" aria-hidden="true" />
+                    {preset.label}
+                  </span>
+                </SelectItem>
+              );
+            })}
+            {selection.preset === 'personalizado' && (
+              <SelectItem value="personalizado">
+                <span className="flex items-center gap-2">
+                  <PERSONALIZADO_ICON className="size-4 shrink-0 text-gray-500" aria-hidden="true" />
+                  {PERSONALIZADO_LABEL}
+                </span>
+              </SelectItem>
+            )}
+          </SelectContent>
+        </Select>
+        <p className="mt-1.5 text-xs text-gray-500">{presetDescription(selection.preset)}</p>
       </div>
 
       <div className="flex-1 space-y-2 overflow-y-auto p-3">

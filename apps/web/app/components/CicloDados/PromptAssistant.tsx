@@ -18,7 +18,7 @@ function Pick({ label, value, onChange, choices }: { label: string; value: strin
         <SelectTrigger className="w-full">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent className="z-[60]">
+        <SelectContent className="z-[10001]">
           {choices.map((choice) => (
             <SelectItem key={choice.id} value={choice.id}>
               {choice.label}

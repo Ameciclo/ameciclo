@@ -1,3 +1,4 @@
+import { AlertTriangle, ClipboardList, Layers3, Map, Route, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import {
   LIVE_GROUPS,
   infraOptions,
@@ -17,6 +18,7 @@ export type LayerPreset = {
   id: SelectablePresetId;
   label: string;
   description: string;
+  icon: LucideIcon;
   // Opções desligadas quando o preset é aplicado (vazio = todas ligadas).
   off: string[];
 };
@@ -56,30 +58,35 @@ export const PRESETS: LayerPreset[] = [
     id: 'infraestrutura',
     label: 'Infraestrutura',
     description: 'Ciclovias, ciclofaixas, bicicletários, estações Bike PE e contagem da Ameciclo.',
+    icon: Route,
     off: offForOn(INFRAESTRUTURA_ON),
   },
   {
     id: 'pesquisas',
     label: 'Pesquisas da Ameciclo',
     description: 'Contagens da Ameciclo e perfil de ciclistas.',
+    icon: ClipboardList,
     off: offForOn(PESQUISAS_ON),
   },
   {
     id: 'seguranca',
     label: 'Segurança viária',
     description: 'Sinistros com vítima (vias inseguras do SAMU).',
+    icon: AlertTriangle,
     off: offForOn(SEGURANCA_ON),
   },
   {
     id: 'planejamento',
     label: 'Planejamento cicloviário',
     description: 'Infraestrutura existente e Plano Diretor Cicloviário.',
+    icon: Map,
     off: offForOn(PLANEJAMENTO_ON),
   },
   {
     id: 'todas',
     label: 'Todas as camadas',
     description: 'Todas as camadas ativas.',
+    icon: Layers3,
     off: [],
   },
 ];
@@ -87,6 +94,12 @@ export const PRESETS: LayerPreset[] = [
 export const DEFAULT_PRESET_ID: SelectablePresetId = 'infraestrutura';
 export const DEFAULT_PRESET_OFF = PRESETS.find((preset) => preset.id === DEFAULT_PRESET_ID)?.off ?? [];
 export const PERSONALIZADO_LABEL = 'Personalizado';
+export const PERSONALIZADO_ICON = SlidersHorizontal;
+
+export function presetIcon(preset: PresetId): LucideIcon {
+  if (preset === 'personalizado') return PERSONALIZADO_ICON;
+  return PRESETS.find((item) => item.id === preset)?.icon ?? Layers3;
+}
 
 export function presetLabel(preset: PresetId): string {
   return PRESETS.find((item) => item.id === preset)?.label ?? PERSONALIZADO_LABEL;
