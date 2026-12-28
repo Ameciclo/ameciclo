@@ -11,12 +11,12 @@
   "dependencies": {
     "@ameciclo/db": "workspace:*",
     "aws4fetch": "^1.0.20",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "esbuild": "^0.28.2",
     "typescript": "^5.1.6",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }
